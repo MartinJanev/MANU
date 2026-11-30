@@ -85,4 +85,4 @@ answer) and the chest question of CT-RATE, which is scored separately.
 
 ## Deviations
 
-None so far. Main and second stage submitted together after the freeze (expected about 14 and 21 GPU hours).
+None. Main and second stage submitted together after the freeze (jobs 3037-3072). They ran between 23 and 29 Nov as the shared GPU became free: all 36 exit 0, every patient covered. Six answers without usable JSON (MedGemma 1.5: 5 CT-RATE, 1 MOLAB prior) count as wrong, as fixed above; nothing was rerun.
