@@ -39,13 +39,16 @@ Used unchanged: Prima's pipeline code, called step by step as its `__main__`. Th
 loaded once with the pipeline's own `load_tokenizer_model` / `load_full_prima_model` and set on each per-scan
 `Pipeline` (the pipeline frees only its own references after each study), so the weights are not re-read per scan.
 
-Input: `common/dicom.py` writes each NIfTI as a DICOM series (slices along the file's third voxel axis, geometry
+Input: from each NIfTI file itself (its voxels and affine, not the runner's `load_canonical` array, which squares and
+pads slices since 820713d), `common/dicom.py` writes a DICOM series (slices along the file's shortest voxel axis, the acquisition direction, geometry
 from the affine, uint16 + rescale; checked against SimpleITK on straight, sagittal LPS, oblique and left-handed
 affines, and read with Prima's `DicomUtils.load_mri_study`). MS: T1W and FLAIR of the patient folder (two series);
-IXI and MOLAB: one series; CT-RATE (control): one CT series. Series descriptions T1 / T1 GD / FLAIR / CT; study
-description "MRI BRAIN WO AND W CONTRAST" (the repo's `configs/pipeline_config.yaml`).
+IXI and MOLAB: one series; CT-RATE (control): one CT series. Series and study text are neutral and the same for every
+dataset (decided 2026-11-29): series "T1" (IXI, MOLAB, MS), "FLAIR" (MS), "CT" (CT-RATE); study "MRI BRAIN" for all.
+No "GD" for MOLAB and no contrast wording (the repo's `configs/pipeline_config.yaml` says "MRI BRAIN WO AND W
+CONTRAST"), because the other models get no metadata. Prima reads this text as input, so changing it needs a rerun.
 
-Mapping (no "normal" head): p = sigmoid(logit - thresh) per head, so p = 0.5 is Prima's cut-off; a group's
+Mapping (as in the brief, confirmed 2026-11-29; no "normal" head): p = sigmoid(logit - thresh) per head, so p = 0.5 is Prima's cut-off; a group's
 probability = the largest p of its heads. tumor = brain_metastasis, glioma, high/low grade glioma, meningioma;
 multiple sclerosis = inflammatory_multiple_sclerosis. If every one of these heads has p < 0.5 (NORMAL_THRESHOLD,
 logged in the job and in every details row) the diagnosis is normal with confidence 1 - max p; otherwise the most
@@ -81,4 +84,8 @@ Smoke test (1 IXI, 1 MS): `sbatch -J prima jobs/run_model.sh prima --split dev -
 - IXI and MOLAB studies have one series; Prima was trained on studies with at least 2 (state this in the report).
 - Prima's tokenizer takes the first axis that is not 256 (after the in-plane 256x256 resample) as the slice axis; a
   series with exactly 256 slices has none and fails inside Prima's code (error record). More than 5000 tokens
-  (about 312 slices) and Prima skips the series. IXI (150 sagittal slices) and MS (144-160) are clear of both.
+  (about 312 slices) and Prima skips the series. IXI (150 sagittal slices) and MS T1 (144-160) are clear of both.
+- open_ms_data's FLAIR is 192 x 512 x 512 (sagittal). Written along its third axis it was 512 slices = 8192 tokens,
+  and Prima dropped it and answered on the T1 alone (dev job 3639, 2026-12-03: `Skipping series ... Too many tokens
+  for FLAIR`, exit 0). Since then each series is sliced along its shortest axis (192 slices = 3072 tokens), and a
+  series Prima skips makes the scan an error record (`PredictionError`) instead of a T1-only answer.

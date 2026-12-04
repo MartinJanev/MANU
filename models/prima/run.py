@@ -27,7 +27,7 @@ import nibabel as nib
 import numpy as np
 
 from common import runner
-from common.dicom import native_from_canonical, write_dicom_series
+from common.dicom import write_dicom_series
 
 PRIMA_SRC = "/third_party/prima"
 # Where Prima's own tools/download_models_and_setup_test.py puts the two Google Drive files
@@ -35,8 +35,10 @@ WEIGHTS = os.path.join(PRIMA_SRC, "test", "trained_models")
 FULL_MODEL_CKPT = os.path.join(WEIGHTS, "primafullmodel107.pt")
 VQVAE_CKPT = os.path.join(WEIGHTS, "tokenizer_model", "vqvae_model_step16799.pth")
 N_HEADS = 52
-STUDY_DESCRIPTION = "MRI BRAIN WO AND W CONTRAST"  # configs/pipeline_config.yaml of the repo
-SERIES = {"ixi": ["T1"], "molab": ["T1 GD"], "ms": ["T1", "FLAIR"], "ct_rate": ["CT"]}
+# Neutral text, the same for every dataset (the other models get no metadata): no "GD" that would point at MOLAB,
+# no contrast wording in the study description (the repo's sample config says "MRI BRAIN WO AND W CONTRAST").
+STUDY_DESCRIPTION = "MRI BRAIN"
+SERIES = {"ixi": ["T1"], "molab": ["T1"], "ms": ["T1", "FLAIR"], "ct_rate": ["CT"]}
 MS_FILES = {"T1": "T1W.nii.gz", "FLAIR": "FLAIR.nii.gz"}
 
 # Diagnosis heads (names of Prima_training_and_evaluation/configs/jsons/prospective_eval.json) -> our groups
@@ -71,23 +73,26 @@ def series_files(scan):
 
 
 def write_study(scan, volumes, study_dir):
-    """One DICOM series per NIfTI under study_dir/<n>_<name>/. A blank control (all-zero volume) gives zero series
-    of each file's own shape."""
+    """One DICOM series per NIfTI under study_dir/<n>_<name>/, from the file's own voxels and affine (Prima's reader
+    does its own resampling; common.volume.load_canonical squares and pads slices, which cannot be undone exactly).
+    The runner's volume only tells a blank control (all zeros) apart: then every series is zeros of its file's shape."""
     blank = not np.any(volumes[0])
     written = []
     for n, (name, path) in enumerate(series_files(scan), 1):
         img = nib.load(path)
-        if path == scan.files[0]:
-            data = native_from_canonical(volumes[0], img)
-        else:  # the second MS series (not among the runner's volumes)
-            data = np.asarray(img.dataobj, dtype=np.float32)
-            data = data[..., 0] if data.ndim == 4 else data
-            if blank:
-                data = np.zeros_like(data)
+        data = np.nan_to_num(np.asarray(img.dataobj, dtype=np.float32))
+        data = data[..., 0] if data.ndim == 4 else data
+        if blank:
+            data = np.zeros_like(data)
+        shape = list(data.shape)
+        # Slices along the shortest voxel axis (the acquisition direction, e.g. open_ms_data's sagittal FLAIR,
+        # 192 x 512 x 512): Prima costs 64 tokens per 4 slices and drops a series over 5000 tokens (> 312 slices).
+        k = 2 if shape[2] == min(shape) else int(np.argmin(shape))
+        perm = [a for a in range(3) if a != k] + [k]
         folder = os.path.join(study_dir, f"{n}_{name.replace(' ', '_')}")
-        write_dicom_series(data, img.affine, folder, name, n, scan.image_path, STUDY_DESCRIPTION,
-                           modality="CT" if scan.dataset == "ct_rate" else "MR")
-        written.append({"series": name, "file": path, "shape": list(data.shape)})
+        write_dicom_series(data.transpose(perm), img.affine[:, perm + [3]], folder, name, n, scan.image_path,
+                           STUDY_DESCRIPTION, modality="CT" if scan.dataset == "ct_rate" else "MR")
+        written.append({"series": name, "file": path, "shape": shape, "slice_axis": k})
     return written
 
 
@@ -174,6 +179,9 @@ class PrimaAdapter:
             "referral": {n: value(v) for n, v in predictions.get("referral", {}).items()},
             "priority": {n: value(v) for n, v in predictions.get("priority", {}).items()},
         }
+        if len(tokens) < len(written):  # Prima skips a series it cannot tokenize and answers on the rest
+            raise runner.PredictionError(f"Prima skipped a series: wrote {[w['series'] for w in written]}, "
+                                         f"tokenized {list(tokens)}", details)
         return values, details
 
 

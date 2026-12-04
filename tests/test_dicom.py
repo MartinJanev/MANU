@@ -2,8 +2,7 @@ import nibabel as nib
 import numpy as np
 import pytest
 
-from common.dicom import native_from_canonical, write_dicom_series
-from common.volume import load_canonical
+from common.dicom import write_dicom_series
 
 sitk = pytest.importorskip("SimpleITK")
 pytest.importorskip("pydicom")
@@ -55,12 +54,6 @@ def test_same_physical_layout_after_prima_reorientation(tmp_path):
     a = sitk.GetArrayFromImage(sitk.DICOMOrient(_read_series(tmp_path / "s1"), "LPS"))
     b = sitk.GetArrayFromImage(sitk.DICOMOrient(sitk.ReadImage(path), "LPS"))
     assert np.abs(a - b).max() < 0.05
-
-
-def test_native_from_canonical_round_trip(tmp_path):
-    for affine in AFFINES.values():
-        path, data = _nifti(tmp_path, affine)
-        np.testing.assert_array_equal(native_from_canonical(load_canonical(path), nib.load(path)), data)
 
 
 def test_blank_volume_and_tags(tmp_path):
