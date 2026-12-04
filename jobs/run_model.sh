@@ -23,6 +23,13 @@ fi
 MODEL=${1:?Usage: sbatch -J <model> jobs/run_model.sh <model> <runner args...>}
 shift
 
+# Job array: sbatch --array=0-2%1 -J paper jobs/run_model.sh hlip,lingshu7b,qwen3vl8b <runner args...>
+# runs one model per task (task i = model i), %1 = one at a time.
+if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
+    IFS=, read -ra MODELS <<< "$MODEL"
+    MODEL=${MODELS[$SLURM_ARRAY_TASK_ID]:-}
+fi
+
 [ -f "models/$MODEL/env.sh" ] || { echo "ERROR: models/$MODEL/env.sh not found" >&2; exit 1; }
 [ -f "models/$MODEL/run.py" ] || { echo "ERROR: models/$MODEL/run.py not found" >&2; exit 1; }
 
@@ -65,7 +72,7 @@ status=0
 run "${CMD[@]}" || status=$?
 
 # The job's packages next to its log (the runner names results/<adapter name>/<split>/ itself), also after a failure
-FREEZE_FILE="results/slurm/${SLURM_JOB_NAME:-$MODEL}_${SLURM_JOB_ID:-manual}_freeze.txt"
+FREEZE_FILE="results/slurm/${SLURM_JOB_NAME:-$MODEL}${SLURM_ARRAY_TASK_ID:+_$MODEL}_${SLURM_JOB_ID:-manual}_freeze.txt"
 FREEZE=(singularity exec -B "./pyuser/$MODEL:/pyuser" "$SIF" pip freeze)
 if [ "$DRY_RUN" = 1 ]; then
     run "${FREEZE[@]}"

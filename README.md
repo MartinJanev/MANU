@@ -105,8 +105,9 @@ sbatch -J <model> jobs/run_model.sh <model> --split paper --controls
 ```
 
 `<model>` is the folder name under `models/` (e.g. `healthgptpro27b`). `--controls` adds the blank-volume runs.
-`bash jobs/run_all.sh dev|main|second` submits every model at once; `DRY_RUN=1` in front prints the commands
-without submitting.
+`bash jobs/run_all.sh dev|main|second` submits each block as one array job (`--array=0-N%1`, one model per task,
+one at a time); `DRY_RUN=1` in front prints the commands without submitting. By hand, for any set of models:
+`sbatch --array=0-2%1 -J <name> jobs/run_model.sh hlip,lingshu7b,qwen3vl8b <runner args...>`.
 
 **Scoring**, back on the laptop:
 

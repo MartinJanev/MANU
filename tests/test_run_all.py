@@ -1,4 +1,4 @@
-"""jobs/run_all.sh: one command per block."""
+"""jobs/run_all.sh: one array job per block, one model per array task."""
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,28 +17,38 @@ def plan(stage):
     return [line for line in p.stdout.splitlines() if line.startswith("sbatch")]
 
 
-def model_of(job):
-    return job.split("jobs/run_model.sh ")[1].split()[0]
+def models_of(job):
+    return job.split("jobs/run_model.sh ")[1].split()[0].split(",")
+
+
+def tasks(stage):  # one (model, array line) per array task
+    return [(m, j) for j in plan(stage) for m in models_of(j)]
+
+
+def test_each_array_has_one_task_per_model_one_at_a_time():
+    for stage in ("dev", "main", "second"):
+        for j in plan(stage):
+            assert f"--array=0-{len(models_of(j)) - 1}%1 " in j
 
 
 def test_dev_covers_every_model_and_every_task():
-    jobs = plan("dev")
-    assert sorted({model_of(j) for j in jobs}) == FOLDERS and len(FOLDERS) == 12
+    jobs = [j for _, j in tasks("dev")]
+    assert sorted({m for m, _ in tasks("dev")}) == FOLDERS and len(FOLDERS) == 12
     assert len(jobs) == 12 + 6 + 6 + 1  # native, qna, prior, RadFM's own example
     assert all("--split dev" in j and "--fresh" in j for j in jobs if "--demo" not in j)
     assert sum("--demo" in j for j in jobs) == 1
 
 
 def test_main_runs_the_original_datasets_first_and_never_wipes():
-    jobs = plan("main")
-    native, flair = jobs[:12], jobs[12:]
-    assert sorted(map(model_of, native)) == sorted(map(model_of, flair)) == FOLDERS
+    native, flair = plan("main")
+    assert sorted(models_of(native)) == sorted(models_of(flair)) == FOLDERS
+    jobs = [native, flair]
     assert all("--split paper --controls" in j and "--fresh" not in j for j in jobs)
-    assert all("--datasets ms --ms-flair" in j for j in flair) and not any("--ms-flair" in j for j in native)
+    assert "--datasets ms --ms-flair" in flair and "--ms-flair" not in native
 
 
 def test_second_is_qna_and_prior_for_the_six_full_prompt_models():
-    jobs = plan("second")
+    jobs = [j for _, j in tasks("second")]
     qna = [j for j in jobs if "--task qna" in j]
     prior = [j for j in jobs if "--task prior" in j]
     assert (len(qna), len(prior), len(jobs)) == (6, 6, 12)
