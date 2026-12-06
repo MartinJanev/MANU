@@ -82,3 +82,16 @@ it beside the original results. Keep the original figures and tables intact.
 Do not add NeuroVFM to the diagnosis figures without agreeing on a diagnosis
 task and validation plan first. Access to the existing paper data and private
 references is a prerequisite; the dev-only launcher does not run this round.
+
+When validated paper-split records are available, render separate copies of
+the two main brain figures with the unmodified paper scorer:
+
+```bash
+python -m extensions.cross_modality.combined_figures \
+  --original /local/original-results --extension /local/extension-results \
+  --out /local/combined-figures ext-hulu
+```
+
+The command checks for complete original and extension cohorts, requires the
+original acquisition baseline, and labels the added models as extensions.
+It does not update paper tables, pairwise tests, or overwrite existing figures.
