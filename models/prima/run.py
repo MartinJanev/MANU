@@ -4,8 +4,9 @@ Each scan becomes a DICOM study (common.dicom: one series per NIfTI, geometry ke
 end-to-end pipeline (end-to-end_inference_pipeline/pipeline.py, unchanged), step by step as its __main__ runs them:
 load_mri_study -> run_tokenizer_model -> run_prima_model. The VQ-VAE and the full model are loaded once with the
 pipeline's own loaders and handed to every per-scan Pipeline (its cleanup only drops the pipeline's references).
-Series: MS = T1 and FLAIR (two series, the patient's folder); IXI and MOLAB = one series (Prima was trained on
-studies with at least 2 series).
+Series: one per study for every dataset, the scan the runner gives: MS = T1, or FLAIR under --ms-flair, as for every
+other model (a second series only for MS would name the dataset). Prima was trained on studies with at least 2
+series.
 
 A diagnosis head returns logit - thresh, thresh being that head's best-accuracy cut-off, so >= 0 is Prima's own
 "present". Per head p = sigmoid(logit - thresh) (0.5 = Prima's cut-off); a group's probability is the largest p of
@@ -38,8 +39,8 @@ N_HEADS = 52
 # Neutral text, the same for every dataset (the other models get no metadata): no "GD" that would point at MOLAB,
 # no contrast wording in the study description (the repo's sample config says "MRI BRAIN WO AND W CONTRAST").
 STUDY_DESCRIPTION = "MRI BRAIN"
-SERIES = {"ixi": ["T1"], "molab": ["T1"], "ms": ["T1", "FLAIR"], "ct_rate": ["CT"]}
-MS_FILES = {"T1": "T1W.nii.gz", "FLAIR": "FLAIR.nii.gz"}
+SERIES = {"ixi": "T1", "molab": "T1", "ms": "T1", "ct_rate": "CT"}
+MS_FLAIR_FILE = "FLAIR.nii.gz"  # what the runner feeds for MS under --ms-flair
 
 # Diagnosis heads (names of Prima_training_and_evaluation/configs/jsons/prospective_eval.json) -> our groups
 GROUP_HEADS = {
@@ -65,11 +66,9 @@ def decide(head_values):
 
 
 def series_files(scan):
-    """(series description, NIfTI path) of the study: MS = T1 and FLAIR of the patient folder, else the scan."""
-    if scan.dataset == "ms":
-        folder = os.path.dirname(scan.files[0])
-        return [(name, os.path.join(folder, MS_FILES[name])) for name in SERIES["ms"]]
-    return [(SERIES[scan.dataset][0], scan.files[0])]
+    """(series description, NIfTI path) of the study: one series, the scan's own file (FLAIR under --ms-flair)."""
+    path = scan.files[0]
+    return [("FLAIR" if os.path.basename(path) == MS_FLAIR_FILE else SERIES[scan.dataset], path)]
 
 
 def write_study(scan, volumes, study_dir):

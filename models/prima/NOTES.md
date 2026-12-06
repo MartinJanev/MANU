@@ -42,9 +42,10 @@ loaded once with the pipeline's own `load_tokenizer_model` / `load_full_prima_mo
 Input: from each NIfTI file itself (its voxels and affine, not the runner's `load_canonical` array, which squares and
 pads slices since 820713d), `common/dicom.py` writes a DICOM series (slices along the file's shortest voxel axis, the acquisition direction, geometry
 from the affine, uint16 + rescale; checked against SimpleITK on straight, sagittal LPS, oblique and left-handed
-affines, and read with Prima's `DicomUtils.load_mri_study`). MS: T1W and FLAIR of the patient folder (two series);
-IXI and MOLAB: one series; CT-RATE (control): one CT series. Series and study text are neutral and the same for every
-dataset (decided 2026-11-29): series "T1" (IXI, MOLAB, MS), "FLAIR" (MS), "CT" (CT-RATE); study "MRI BRAIN" for all.
+affines, and read with Prima's `DicomUtils.load_mri_study`). Every study has one series, the scan the runner gives
+(decided 2026-12-06): IXI, MOLAB and MS T1 one T1 series, MS under `--ms-flair` one FLAIR series, CT-RATE one CT series. A
+second series for MS only would tell the dataset apart (job 4083 gave MS T1 + FLAIR, before this). Series and study text are neutral and the same for every
+dataset (decided 2026-11-29): series "T1" (IXI, MOLAB, MS), "FLAIR" (MS under `--ms-flair`), "CT" (CT-RATE); study "MRI BRAIN" for all.
 No "GD" for MOLAB and no contrast wording (the repo's `configs/pipeline_config.yaml` says "MRI BRAIN WO AND W
 CONTRAST"), because the other models get no metadata. Prima reads this text as input, so changing it needs a rerun.
 

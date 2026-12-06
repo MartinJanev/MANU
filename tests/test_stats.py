@@ -198,3 +198,13 @@ def test_figures_are_written(tmp_path):
     groups = stats.figure_rows(results, SPLITS)
     assert [title for title, _ in groups] == list(stats.GROUP_NAMES)  # incomplete runs left out, groups kept
     assert [label for _, label, _ in groups[0][1]] == ["RadFM\u2020"]
+
+
+def test_a_model_added_after_the_freeze_is_marked_and_left_out_of_the_comparisons(tmp_path):
+    results, out = tmp_path / "results", tmp_path / "tables"
+    for name in ("prima", "medgemma-1.5-4b", "hlip"):
+        write(results, name, perfect)
+    stats.write_tables(results, out, SPLITS)
+    assert "Prima (reference)$^\\ddagger$" in (out / "results_main.tex").read_text()
+    pairs = (out / "results_pairs.tex").read_text()
+    assert "Prima" not in pairs and "over all 55 pairs" in pairs  # the pre-registered family is unchanged

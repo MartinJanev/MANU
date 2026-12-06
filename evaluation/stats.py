@@ -32,11 +32,15 @@ MODELS_3D = {"radfm-qna": "RadFM", "m3d-lamed-phi3": "M3D-LaMed-Phi-3", "m3d-lam
              "braingemma3d": "BrainGemma3D", "med-2e3": "Med-2E3"}
 MODELS_SLICES = {"medgemma-1.5-4b": "MedGemma 1.5", "healthgpt-pro-27b": "HealthGPT-Pro", "lingshu-7b": "Lingshu",
                  "qoq-med-vl-7b": "QoQ-Med-VL", "fleming-vl-8b": "Fleming-VL", "qwen3-vl-8b": "Qwen3-VL"}
-MODELS_REFERENCE = {"hlip": "HLIP (reference)"}
+MODELS_REFERENCE = {"hlip": "HLIP (reference)", "prima": "Prima (reference)"}
 MODELS = {**MODELS_3D, **MODELS_SLICES, **MODELS_REFERENCE}
 # Failed the validation gate of PROTOCOL.md on dev (decided 2026-11-23, before any run on the split paper): shown
 # with a dagger, left out of the pairwise comparisons.
 NOT_VALIDATED = {"radfm-qna"}
+# Added after the freeze (PROTOCOL.md, Deviations, 2026-12-06): marked, and left out of the pairwise comparisons, so
+# the Holm-corrected family of the pre-registered pairs stays as it was.
+AFTER_FREEZE = {"prima"}
+AFTER_FREEZE_NOTE = ("$^\\ddagger$ Added after the protocol was frozen; not in the pairwise comparisons.")
 DAGGER_NOTE = ("$^\\dagger$ Ran, but could not be validated: on its authors' own example it gives the same answer to "
                "the image and to a blank input.")
 QNA_NATIVE = ("radfm-qna", "m3d-lamed-phi3", "m3d-lamed-llama2", "med-2e3")
@@ -208,7 +212,7 @@ def latex(caption, label, spec, header, rows, size="footnotesize"):
 
 
 def shown_name(key, shown):
-    return shown + "$^\\dagger$" if key in NOT_VALIDATED else shown
+    return shown + ("$^\\dagger$" if key in NOT_VALIDATED else "$^\\ddagger$" if key in AFTER_FREEZE else "")
 
 
 def grouped(make_row, groups=(MODELS_3D, MODELS_SLICES, MODELS_REFERENCE)):
@@ -258,7 +262,7 @@ def write_tables(results, out, splits):
         f"Diagnosis (\\%). Recall per dataset (IXI $n={n['ixi']}$, MOLAB $n={n['molab']}$, MS $n={n['ms']}$) and, on "
         "the three T1 conditions together, balanced accuracy with its 95\\% bootstrap interval, accuracy, macro-F1 "
         "and weighted F1. An unparseable answer counts as wrong. Acquisition only: a classifier that sees voxel "
-        "spacing, volume shape and intensity percentiles, but no anatomy. " + DAGGER_NOTE,
+        "spacing, volume shape and intensity percentiles, but no anatomy. " + DAGGER_NOTE + " " + AFTER_FREEZE_NOTE,
         "tab:diagnosis", "@{}lrrrrcrrr@{}",
         ["Model", "IXI", "MOLAB", "MS", "MS FLAIR", "Bal.\\ acc.\\ [95\\% CI]", "Acc.", "M-F1", "W-F1"],
         rows, "scriptsize"))
@@ -285,7 +289,7 @@ def write_tables(results, out, splits):
         "recall on MS FLAIR only, as no other dataset is FLAIR. Chest CT: balanced accuracy of normal versus abnormal "
         f"(CT-RATE, $n={n['ct_rate']}$). Top answer: the diagnosis a model gives most often on the brain "
         "datasets, with its share. An unparseable answer counts as wrong. Acquisition only: a classifier that sees "
-        "voxel spacing, volume shape and intensity percentiles, but no anatomy. " + DAGGER_NOTE,
+        "voxel spacing, volume shape and intensity percentiles, but no anatomy. " + DAGGER_NOTE + " " + AFTER_FREEZE_NOTE,
         "tab:main", "@{}lrrrcrrl@{}",
         ["Model", "IXI", "MOLAB", "MS", "Bal.\\ acc.\\ [95\\% CI]", "FLAIR", "Chest CT", "Top answer"],
         rows, "scriptsize"))
@@ -408,7 +412,7 @@ def write_tables(results, out, splits):
         "tab:failures", "@{}lrrrrc@{}",
         ["Model", "Unparseable", "Abstained", "Top answer", "Order-stable", "Blank"], grouped(failures_row)))
 
-    names = [m for m in MODELS if m not in NOT_VALIDATED]
+    names = [m for m in MODELS if m not in NOT_VALIDATED | AFTER_FREEZE]
     pairs = [(a, b) for a, b in itertools.combinations(names, 2) if complete(run(a)) and complete(run(b))]
     compared = [compare(run(b), run(a)) for a, b in pairs]
     by_pair = {pair: (diff, p) for pair, (diff, _), p in zip(pairs, compared, holm([p for _, p in compared]))}
@@ -435,14 +439,15 @@ def write_tables(results, out, splits):
 ANSWER_COLORS = {"normal": "#257de0", "tumor": "#f47230", "multiple sclerosis": "#00b894", "stroke": "#f2a600",
                  "other abnormalities": "#ee7fac", None: "#5e5e5e"}
 INK, MUTED = "#191919", "#666666"
-GROUP_NAMES = ("Natively 3D MLLMs", "Slice and video MLLMs", "Reference classifier")
+GROUP_NAMES = ("Natively 3D MLLMs", "Slice and video MLLMs", "Reference classifiers")
 
 
 def figure_rows(results, splits):
     """(group name, [(key, label, run)]) for the complete runs, each group sorted by balanced accuracy."""
     groups = []
     for title, group in zip(GROUP_NAMES, (MODELS_3D, MODELS_SLICES, MODELS_REFERENCE)):
-        runs = [(key, shown + ("†" if key in NOT_VALIDATED else ""), load_run(results, key, splits))
+        runs = [(key, shown + ("\u2020" if key in NOT_VALIDATED else "\u2021" if key in AFTER_FREEZE else ""),
+                 load_run(results, key, splits))
                 for key, shown in group.items()]
         runs = sorted((x for x in runs if complete(x[2])), key=lambda x: -diagnosis(x[2])["bal_acc"])
         if runs:

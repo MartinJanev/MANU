@@ -69,16 +69,22 @@ def ms_scan(tmp_path):
     return scan, t1, flair
 
 
-def test_ms_study_has_t1_and_flair(ms_scan):
+def flair_scan(scan):
+    """The same patient as the runner gives it under --ms-flair (common.datasets: same image_path, FLAIR file)."""
+    return Scan("ms", scan.patient, scan.image_path, (scan.files[0].replace("T1W.nii.gz", "FLAIR.nii.gz"),))
+
+
+def test_ms_study_is_one_series_t1_or_flair(ms_scan):
+    # a second series only for MS would tell the dataset apart (job 4083 gave MS T1 + FLAIR)
     scan, _, _ = ms_scan
-    assert [n for n, _ in series_files(scan)] == ["T1", "FLAIR"]
-    assert series_files(scan)[1][1].endswith("patient09/FLAIR.nii.gz")
+    assert series_files(scan) == [("T1", scan.files[0])]
+    assert series_files(flair_scan(scan)) == [("FLAIR", flair_scan(scan).files[0])]
 
 
-def test_ixi_and_molab_are_one_series():
-    for dataset in ("ixi", "molab"):
+def test_every_other_dataset_is_one_series():
+    for dataset, name in (("ixi", "T1"), ("molab", "T1"), ("ct_rate", "CT")):
         scan = Scan(dataset, "p", "p.nii.gz", ("/data/p.nii.gz",))
-        assert series_files(scan) == [(prima.SERIES[dataset][0], "/data/p.nii.gz")]
+        assert series_files(scan) == [(name, "/data/p.nii.gz")]
 
 
 def _read(folder):
@@ -89,14 +95,14 @@ def _read(folder):
     return sitk.GetArrayFromImage(reader.Execute())
 
 
-def test_write_study_keeps_each_file(ms_scan, tmp_path):
+def test_write_study_keeps_the_file(ms_scan, tmp_path):
     pytest.importorskip("SimpleITK")
     scan, t1, flair = ms_scan
-    written = prima.write_study(scan, [load_canonical(scan.files[0])], str(tmp_path / "study"))
-    assert [w["series"] for w in written] == ["T1", "FLAIR"]
-    assert sorted(os.listdir(tmp_path / "study")) == ["1_T1", "2_FLAIR"]
-    for folder, data in (("1_T1", t1), ("2_FLAIR", flair)):
-        arr = _read(tmp_path / "study" / folder)  # (k, j, i): the file's own voxels, not load_canonical's
+    for given, name, data in ((scan, "T1", t1), (flair_scan(scan), "FLAIR", flair)):
+        study = tmp_path / name
+        written = prima.write_study(given, [load_canonical(given.files[0])], str(study))
+        assert [w["series"] for w in written] == [name] and os.listdir(study) == [f"1_{name}"]
+        arr = _read(study / f"1_{name}")  # (k, j, i): the file's own voxels, not load_canonical's
         assert arr.shape == data.transpose(2, 1, 0).shape
         assert np.abs(arr - data.transpose(2, 1, 0)).max() < 0.02
 
@@ -104,11 +110,11 @@ def test_write_study_keeps_each_file(ms_scan, tmp_path):
 def test_blank_control_gives_zero_series(ms_scan, tmp_path):
     pytest.importorskip("SimpleITK")
     scan, _, _ = ms_scan
+    scan = flair_scan(scan)
     blank = np.zeros_like(load_canonical(scan.files[0]))
     written = prima.write_study(scan, [blank], str(tmp_path / "study"))
-    assert written[1]["shape"] == [8, 9, 5]
-    for folder in ("1_T1", "2_FLAIR"):
-        assert (_read(tmp_path / "study" / folder) == 0).all()
+    assert written[0]["shape"] == [8, 9, 5]  # the FLAIR file's own shape
+    assert (_read(tmp_path / "study" / "1_FLAIR") == 0).all()
 
 
 def test_predict_records_all_heads(monkeypatch, ms_scan, tmp_path):
@@ -121,11 +127,11 @@ def test_predict_records_all_heads(monkeypatch, ms_scan, tmp_path):
     def fake_infer(study_dir, output_dir):
         seen["series"] = sorted(os.listdir(study_dir))
         return {"diagnosis": _values(inflammatory_multiple_sclerosis=0.7),
-                "referral": {"neurology": 0.2}, "priority": {"none": 1.0, "low": 0.0, "high": -1.0}}, {"T1": 300, "FLAIR": 200}
+                "referral": {"neurology": 0.2}, "priority": {"none": 1.0, "low": 0.0, "high": -1.0}}, {"T1": 300}
 
     monkeypatch.setattr(adapter, "_infer", fake_infer)
     values, details = adapter.predict(scan, [load_canonical(scan.files[0])])
-    assert seen["series"] == ["1_T1", "2_FLAIR"]
+    assert seen["series"] == ["1_T1"]
     assert values == {"diagnosis_name": "multiple sclerosis", "diagnosis_confidence": pytest.approx(sigmoid(0.7))}
     assert details["diagnosis_logit_minus_thresh"] == _values(inflammatory_multiple_sclerosis=0.7)
     assert details["diagnosis_p"]["inflammatory_multiple_sclerosis"] == pytest.approx(1 / (1 + math.exp(-0.7)))
@@ -160,30 +166,31 @@ def test_pipeline_imports_prima_tools_not_manu_tools(monkeypatch, tmp_path):
 def test_series_and_study_text_is_neutral():
     # Prima reads this text as input; the other models get no metadata, so nothing may point at a dataset.
     assert prima.STUDY_DESCRIPTION == "MRI BRAIN"
-    assert prima.SERIES == {"ixi": ["T1"], "molab": ["T1"], "ms": ["T1", "FLAIR"], "ct_rate": ["CT"]}
+    assert prima.SERIES == {"ixi": "T1", "molab": "T1", "ms": "T1", "ct_rate": "CT"}
 
 
 def test_a_series_prima_skips_is_an_error(monkeypatch, ms_scan, tmp_path):
     scan, _, _ = ms_scan
     adapter = PrimaAdapter()
     adapter.workdir, adapter.thresholds = str(tmp_path), {}
-    monkeypatch.setattr(adapter, "_infer", lambda s, o: ({"diagnosis": _values()}, {"T1": 2432}))  # job 3639
+    # a CT-RATE volume of more than 312 slices: Prima skips it (> 5000 tokens) and answers on nothing
+    monkeypatch.setattr(adapter, "_infer", lambda s, o: ({"diagnosis": _values()}, {}))
     with pytest.raises(prima.runner.PredictionError, match="skipped a series") as e:
         adapter.predict(scan, [load_canonical(scan.files[0])])
-    assert e.value.details["series_tokens"] == {"T1": 2432}
+    assert e.value.details["series_tokens"] == {}
 
 
 def test_series_is_sliced_along_its_shortest_axis(ms_scan, tmp_path):
     # open_ms_data's FLAIR is 192 x 512 x 512 (sagittal); along its third axis it was 512 slices, over Prima's limit
     import SimpleITK as sitk
 
-    scan, _, _ = ms_scan
+    scan = flair_scan(ms_scan[0])
     affine = np.array([[0, 0, 1.1, -10], [0.9, 0, 0, 5], [0, 0.8, 0, 3], [0, 0, 0, 1.0]])
-    flair = _nifti(series_files(scan)[1][1], (4, 9, 8), affine)
+    flair = _nifti(scan.files[0], (4, 9, 8), affine)
     written = prima.write_study(scan, [load_canonical(scan.files[0])], str(tmp_path / "study"))
-    assert [(w["shape"], w["slice_axis"]) for w in written] == [([10, 12, 6], 2), ([4, 9, 8], 0)]
+    assert [(w["shape"], w["slice_axis"]) for w in written] == [([4, 9, 8], 0)]
     reader = sitk.ImageSeriesReader()
-    reader.SetFileNames(sorted(str(f) for f in (tmp_path / "study" / "2_FLAIR").glob("*.dcm")))
+    reader.SetFileNames(sorted(str(f) for f in (tmp_path / "study" / "1_FLAIR").glob("*.dcm")))
     img = reader.Execute()
     arr = sitk.GetArrayFromImage(img)
     assert img.GetSize()[2] == 4
