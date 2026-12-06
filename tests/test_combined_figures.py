@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from extensions.cross_modality import combined_figures as figures
@@ -15,6 +17,13 @@ def runs(tmp_path, monkeypatch):
             for d in stats.BRAIN}
     sources = {(original, key): full for key in stats.MODELS}
     sources[(extension, "ext-hulu")] = full
+    splits = figures.load_splits(figures.REPO / "splits.json")
+    (extension / "ext-hulu").mkdir()
+    (extension / "ext-hulu/paper_coverage.json").write_text(json.dumps({
+        key: {"patients": len(splits["paper"][key.removesuffix("-flair")]),
+              "controls": 1, "execution_errors": 0}
+        for key in (*stats.BRAIN, "ct_rate", "ms-flair")
+    }))
     monkeypatch.setattr(stats, "load_run", lambda root, name, splits: sources.get((root, name), {}))
     return sources, original, extension, out, original_groups
 
@@ -47,3 +56,14 @@ def test_combined_figures_rejects_report_only(runs):
     _, original, extension, out, _ = runs
     with pytest.raises(ValueError, match="structured extension"):
         figures.render(original, extension, out, ["ext-neurovfm"])
+
+
+def test_combined_figures_rejects_technical_failure_in_complete_run(runs):
+    _, original, extension, out, _ = runs
+    path = extension / "ext-hulu/paper_coverage.json"
+    receipt = json.loads(path.read_text())
+    receipt["ms-flair"]["execution_errors"] = 1
+    path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match="technically failed condition"):
+        figures.render(original, extension, out, ["ext-hulu"])
+    assert not out.exists()

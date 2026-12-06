@@ -83,8 +83,10 @@ anatomy; differences between the tracks do not isolate either factor.
      --datasets ixi --controls
    ```
 
-The launcher reads only the repository's `dev` split. It cannot select
-`paper`, resume an output directory, download checkpoints, or submit jobs.
+By default the launcher reads only the repository's `dev` split. It cannot
+resume an output directory, download checkpoints, or submit jobs. An
+explicit `--matched-round` uses a dev gate before entering `paper`; see
+[matched-round checks](PILOT_RESULTS.md#matched-second-round).
 Six ports reuse the shared full-JSON prompt/parser and support `--task qna`
 with the repository's alternating option order. Use `--datasets ms --ms-flair`
 to test FLAIR separately. The extension deliberately does not enable the

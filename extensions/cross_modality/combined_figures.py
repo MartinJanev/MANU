@@ -1,5 +1,6 @@
 """Render separate copies of the paper figures with complete extension runs."""
 import argparse
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -36,6 +37,16 @@ def render(original, extension, out, models):
     groups = {"3d": dict(stats.MODELS_3D), "slices": dict(stats.MODELS_SLICES)}
     loaded = {}
     for name in models:
+        receipt_path = extension / name / "paper_coverage.json"
+        if not receipt_path.is_file():
+            raise ValueError(f"Missing verified matched-round receipt in {extension}")
+        receipt = json.loads(receipt_path.read_text())
+        for key in (*stats.BRAIN, "ct_rate", "ms-flair"):
+            dataset = key.removesuffix("-flair")
+            record = receipt.get(key, {})
+            if (record.get("patients") != len(splits["paper"][dataset])
+                    or record.get("controls") != 1 or record.get("execution_errors") != 0):
+                raise ValueError(f"Incomplete or technically failed condition: {name}/{key}")
         run = load_run(extension, name, splits)
         if not stats.complete(run):
             raise ValueError(f"Extension brain cohorts incomplete: {name}")

@@ -81,7 +81,20 @@ pass the existing completeness and one-row-per-patient checks before plotting
 it beside the original results. Keep the original figures and tables intact.
 Do not add NeuroVFM to the diagnosis figures without agreeing on a diagnosis
 task and validation plan first. Access to the existing paper data and private
-references is a prerequisite; the dev-only launcher does not run this round.
+references is a prerequisite.
+
+To avoid a separate scheduling round trip, `--matched-round` runs the dev
+gate and the opted-in full-JSON paper evaluation in the same allocation,
+including separate MS FLAIR and blank controls. Run the identical command
+with `--check-inputs` on the login node first. It must resolve every scan
+and CT label before the job can load weights; it is not a byte-for-byte
+comparison with the original data. Verify acquisition provenance separately.
+The launcher deliberately does not compare the task's dev accuracy to a
+threshold. It requires successful execution, at least one usable diagnosis,
+and a populated real/blank field difference. These last two conditions
+are stricter than accepting just any parsed field. Check any applicable
+author example separately. Run in a fresh result root per model and bring
+the resulting `ext-<model>` directories together for plotting.
 
 When validated paper-split records are available, render separate copies of
 the two main brain figures with the unmodified paper scorer:
