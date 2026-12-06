@@ -18,17 +18,6 @@ SOP_CLASS = {"MR": "1.2.840.10008.5.1.4.1.1.4", "CT": "1.2.840.10008.5.1.4.1.1.2
 LPS = np.diag([-1.0, -1.0, 1.0])  # RAS (NIfTI) -> LPS (DICOM)
 
 
-def native_from_canonical(vol, img):
-    """Invert common.volume.load_canonical: (D, H, W) canonical array -> the file's own voxel layout (I, J, K).
-
-    The blank control is the canonical zeros array, so going through this keeps it a volume of the file's shape."""
-    ras = np.asarray(vol).transpose(1, 2, 0)  # (rows, cols, depth) = ras[::-1, ::-1, :].transpose(1, 0, 2)
-    ras = ras.transpose(1, 0, 2)[::-1, ::-1, :]
-    ornt = nib.io_orientation(img.affine)  # as_closest_canonical applies this to the file's array
-    back = nib.orientations.ornt_transform(nib.orientations.axcodes2ornt(("R", "A", "S")), ornt)
-    return np.ascontiguousarray(nib.orientations.apply_orientation(ras, back))
-
-
 def _ds(x):
     """A DICOM decimal string (at most 16 characters)."""
     text = f"{float(x):.10g}"

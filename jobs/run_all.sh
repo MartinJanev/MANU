@@ -1,5 +1,6 @@
 #!/bin/bash
 # Login node: submit one stage of the paper's runs.
+#   One array job per line below (sbatch --array=...%1): its models run one after another.
 #   bash jobs/run_all.sh dev      short test of every model and task on the dev patients (replaces older dev results)
 #   bash jobs/run_all.sh main     every model on the split paper, then MS FLAIR
 #   bash jobs/run_all.sh second   Q&A and prior knowledge for the six full-prompt models
@@ -24,33 +25,31 @@ if [ "${DRY_RUN:-0}" != 1 ] && ! grep -q "SETUP FINISHED: ok" results/slurm/setu
     exit 1
 fi
 
-submit() {  # job name, model folder, runner arguments
-    local name=$1
-    shift
+submit() {  # job name, model folders (space-separated), runner arguments: one array job, one model at a time
+    local name=$1 models
+    read -ra models <<< "$2"
+    shift 2
+    local cmd=(sbatch --array=0-$((${#models[@]} - 1))%1 -J "$name" jobs/run_model.sh "$(IFS=,; echo "${models[*]}")" "$@")
     if [ "${DRY_RUN:-0}" = 1 ]; then
-        echo "sbatch -J $name jobs/run_model.sh $*"
+        echo "${cmd[*]}"
     else
-        sbatch -J "$name" jobs/run_model.sh "$@"
+        "${cmd[@]}"
     fi
 }
 
 case "$STAGE" in
 dev)
     submit radfm_demo radfm_qna --demo
-    for m in $MODELS; do submit "${m}_dev" "$m" --split dev --controls --fresh; done
-    for m in $FULL_PROMPT; do submit "${m}_dev_qna" "$m" --split dev --controls --fresh --task qna; done
-    for m in $FULL_PROMPT; do
-        submit "${m}_dev_prior" "$m" --split dev --controls --fresh --task prior --datasets molab,ms
-    done
+    submit dev "$MODELS" --split dev --controls --fresh
+    submit dev_qna "$FULL_PROMPT" --split dev --controls --fresh --task qna
+    submit dev_prior "$FULL_PROMPT" --split dev --controls --fresh --task prior --datasets molab,ms
     ;;
 main)
-    for m in $MODELS; do submit "${m}_paper" "$m" --split paper --controls; done
-    for m in $MODELS; do submit "${m}_paper_flair" "$m" --split paper --controls --datasets ms --ms-flair; done
+    submit paper "$MODELS" --split paper --controls
+    submit paper_flair "$MODELS" --split paper --controls --datasets ms --ms-flair
     ;;
 second)
-    for m in $FULL_PROMPT; do submit "${m}_paper_qna" "$m" --split paper --controls --task qna; done
-    for m in $FULL_PROMPT; do
-        submit "${m}_paper_prior" "$m" --split paper --controls --task prior --datasets molab,ms
-    done
+    submit paper_qna "$FULL_PROMPT" --split paper --controls --task qna
+    submit paper_prior "$FULL_PROMPT" --split paper --controls --task prior --datasets molab,ms
     ;;
 esac

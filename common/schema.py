@@ -92,8 +92,9 @@ def _categorical(key, value):
     text = value.strip().lower()
     if text in SYNONYMS:
         text = SYNONYMS[text].lower()
+    text = text.replace("_", " ")  # "multiple_sclerosis" = "multiple sclerosis", "pituitary tumor" = "pituitary_tumor"
     for allowed in VOCAB[key]:
-        if allowed.lower() == text:
+        if allowed.lower().replace("_", " ") == text:
             return allowed
     return None
 

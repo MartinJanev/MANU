@@ -160,6 +160,41 @@ def test_a_model_that_failed_validation_is_marked_and_left_out_of_the_comparison
 def test_every_table_is_written(tmp_path):
     stats.write_tables(tmp_path, tmp_path / "t", SPLITS)
     assert {p.name for p in (tmp_path / "t").glob("results_*.tex")} == {
+        "results_main.tex", "results_strategies.tex",  # the paper's two results tables
         "results_diagnosis.tex", "results_confusion.tex", "results_chest.tex", "results_descriptive.tex",
-        "results_fine.tex", "results_prompting.tex", "results_prior.tex", "results_failures.tex",
-        "results_pairs.tex"}
+        "results_fine.tex", "results_failures.tex", "results_pairs.tex"}  # its appendix
+
+
+def test_main_table_names_each_models_most_frequent_answer(tmp_path):
+    results, out = tmp_path / "results", tmp_path / "tables"
+    write(results, "qwen3-vl-8b", always_normal)
+    write(results, "hlip", perfect)
+    stats.write_tables(results, out, SPLITS)
+    rows = {line.split(" & ")[0]: line for line in (out / "results_main.tex").read_text().splitlines() if " & " in line}
+    assert rows["Qwen3-VL"].endswith("& normal 100.0 \\\\")
+    assert "& 33.3 [" in rows["Qwen3-VL"] and "\\TBD" in rows["Lingshu"]
+    assert rows["Constant answer"].split(" & ")[4] == "33.3"
+
+
+def test_strategies_table_puts_base_and_prior_side_by_side(tmp_path):
+    results, out = tmp_path / "results", tmp_path / "tables"
+    write(results, "lingshu-7b", always_normal)
+    write(results, "lingshu-7b-qna", perfect)
+    write(results, "lingshu-7b-prior", lambda d, i: {"primary_origin": "lung-NSCLC"}, datasets=("molab", "ms"))
+    stats.write_tables(results, out, SPLITS)
+    (row,) = [line for line in (out / "results_strategies.tex").read_text().splitlines() if line.startswith("Lingshu")]
+    cells = row.rstrip(" \\\\").split(" & ")
+    assert cells[1:3] == ["33.3", "100.0"] and cells[3].startswith("$+66.7$ (")
+    assert cells[5] == "0.0 $\\rightarrow$ 70.0"  # 7 of the 10 MOLAB patients are lung-NSCLC
+
+
+def test_figures_are_written(tmp_path):
+    pytest.importorskip("matplotlib")
+    results = tmp_path / "results"
+    for name in ("qwen3-vl-8b", "radfm-qna", "hlip"):
+        write(results, name, perfect if name == "hlip" else always_normal)
+    stats.write_figures(results, tmp_path / "f", SPLITS)
+    assert sorted(p.name for p in (tmp_path / "f").iterdir()) == ["answers.pdf", "balanced_accuracy.pdf"]
+    groups = stats.figure_rows(results, SPLITS)
+    assert [title for title, _ in groups] == list(stats.GROUP_NAMES)  # incomplete runs left out, groups kept
+    assert [label for _, label, _ in groups[0][1]] == ["RadFM\u2020"]

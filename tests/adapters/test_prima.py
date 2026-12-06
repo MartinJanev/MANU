@@ -96,7 +96,8 @@ def test_write_study_keeps_each_file(ms_scan, tmp_path):
     assert [w["series"] for w in written] == ["T1", "FLAIR"]
     assert sorted(os.listdir(tmp_path / "study")) == ["1_T1", "2_FLAIR"]
     for folder, data in (("1_T1", t1), ("2_FLAIR", flair)):
-        arr = _read(tmp_path / "study" / folder)  # (k, j, i)
+        arr = _read(tmp_path / "study" / folder)  # (k, j, i): the file's own voxels, not load_canonical's
+        assert arr.shape == data.transpose(2, 1, 0).shape
         assert np.abs(arr - data.transpose(2, 1, 0)).max() < 0.02
 
 
@@ -120,7 +121,7 @@ def test_predict_records_all_heads(monkeypatch, ms_scan, tmp_path):
     def fake_infer(study_dir, output_dir):
         seen["series"] = sorted(os.listdir(study_dir))
         return {"diagnosis": _values(inflammatory_multiple_sclerosis=0.7),
-                "referral": {"neurology": 0.2}, "priority": {"none": 1.0, "low": 0.0, "high": -1.0}}, {"T1": 300}
+                "referral": {"neurology": 0.2}, "priority": {"none": 1.0, "low": 0.0, "high": -1.0}}, {"T1": 300, "FLAIR": 200}
 
     monkeypatch.setattr(adapter, "_infer", fake_infer)
     values, details = adapter.predict(scan, [load_canonical(scan.files[0])])
@@ -154,3 +155,39 @@ def test_pipeline_imports_prima_tools_not_manu_tools(monkeypatch, tmp_path):
         for k in [k for k in sys.modules if k == "tools" or k.startswith("tools.")]:
             del sys.modules[k]
         sys.modules.update(saved)
+
+
+def test_series_and_study_text_is_neutral():
+    # Prima reads this text as input; the other models get no metadata, so nothing may point at a dataset.
+    assert prima.STUDY_DESCRIPTION == "MRI BRAIN"
+    assert prima.SERIES == {"ixi": ["T1"], "molab": ["T1"], "ms": ["T1", "FLAIR"], "ct_rate": ["CT"]}
+
+
+def test_a_series_prima_skips_is_an_error(monkeypatch, ms_scan, tmp_path):
+    scan, _, _ = ms_scan
+    adapter = PrimaAdapter()
+    adapter.workdir, adapter.thresholds = str(tmp_path), {}
+    monkeypatch.setattr(adapter, "_infer", lambda s, o: ({"diagnosis": _values()}, {"T1": 2432}))  # job 3639
+    with pytest.raises(prima.runner.PredictionError, match="skipped a series") as e:
+        adapter.predict(scan, [load_canonical(scan.files[0])])
+    assert e.value.details["series_tokens"] == {"T1": 2432}
+
+
+def test_series_is_sliced_along_its_shortest_axis(ms_scan, tmp_path):
+    # open_ms_data's FLAIR is 192 x 512 x 512 (sagittal); along its third axis it was 512 slices, over Prima's limit
+    import SimpleITK as sitk
+
+    scan, _, _ = ms_scan
+    affine = np.array([[0, 0, 1.1, -10], [0.9, 0, 0, 5], [0, 0.8, 0, 3], [0, 0, 0, 1.0]])
+    flair = _nifti(series_files(scan)[1][1], (4, 9, 8), affine)
+    written = prima.write_study(scan, [load_canonical(scan.files[0])], str(tmp_path / "study"))
+    assert [(w["shape"], w["slice_axis"]) for w in written] == [([10, 12, 6], 2), ([4, 9, 8], 0)]
+    reader = sitk.ImageSeriesReader()
+    reader.SetFileNames(sorted(str(f) for f in (tmp_path / "study" / "2_FLAIR").glob("*.dcm")))
+    img = reader.Execute()
+    arr = sitk.GetArrayFromImage(img)
+    assert img.GetSize()[2] == 4
+    for ijk in [(0, 0, 0), (3, 8, 7), (1, 2, 3), (2, 7, 1)]:  # same voxel at the same place in the body
+        x, y, z = (affine @ [*ijk, 1])[:3]
+        i, j, k = img.TransformPhysicalPointToIndex((-x, -y, z))  # RAS -> LPS
+        assert abs(arr[k, j, i] - flair[ijk]) < 0.02

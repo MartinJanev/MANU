@@ -75,6 +75,17 @@ def test_normalize_synonyms_and_types():
         assert normalize_values("ixi", {"specialized_sequence": seq})["specialized_sequence"] == "T1C+"
 
 
+def test_underscore_and_space_are_the_same_word():
+    # Lingshu answered "multiple_sclerosis" on 29 of 30 MS FLAIR scans of the paper split (review F1)
+    assert normalize_values("ms", {"diagnosis_name": "multiple_sclerosis"})["diagnosis_name"] == "multiple sclerosis"
+    assert normalize_values("ms", {"ms_lesion_location": "deep_white_matter"})["ms_lesion_location"] == \
+        "deep white matter"
+    v = normalize_values("molab", {"diagnosis_detailed": "pituitary tumor", "primary_origin_subtype": "luminal a"})
+    assert (v["diagnosis_detailed"], v["primary_origin_subtype"]) == ("pituitary_tumor", "luminal_a")
+    assert normalize_values("ixi", {"diagnosis_name": "other_abnormalities"})["diagnosis_name"] == \
+        "other abnormalities"
+
+
 def test_icd10_filter():
     assert normalize_values("ixi", {"icd10_code": "C71.9"})["icd10_code"] == "C71.9"
     assert normalize_values("ixi", {"icd10_code": "I63"})["icd10_code"] == "I63"

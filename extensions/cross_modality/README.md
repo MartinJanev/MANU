@@ -119,3 +119,6 @@ In the earlier, separate development pilots:
 No paired-timepoint inference was performed. Separate results on brain MRI
 and chest CT, including any later transfer runs, should not be pooled with
 the frozen paper tables.
+
+See [pilot results and figure guidance](PILOT_RESULTS.md) for a plot-ready
+aggregate and the boundaries between these runs and the paper figures.

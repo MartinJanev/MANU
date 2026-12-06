@@ -15,48 +15,48 @@ the known truth.
 We also give every model a **blank volume** with the same question. If a model gives the same answer to the
 blank as to the real scan, it is not looking at the image.
 
-## Results so far
+## Results
 
-The table below is from the **pilot** (30 patients per dataset). The pilot had flaws that the final run fixes:
-the prompt differed per dataset (so it hinted at the diagnosis), images were stretched, and the MS subtype labels
-were wrong. **Do not cite these numbers.** The paper's results come from the `paper` split (see
-[Splits](#splits)) and the protocol in [`evaluation/PROTOCOL.md`](evaluation/PROTOCOL.md).
+From the `paper` split: 285 patients, one scan each (IXI 120, MOLAB 75, MS 30, CT-RATE 60), plus FLAIR for the 30
+MS patients. All 36 runs finished between 23 and 29 Nov 2026 and cover every patient. The rules were fixed before
+the runs in [`evaluation/PROTOCOL.md`](evaluation/PROTOCOL.md), and `evaluation/stats.py` writes every table and figure.
 
 Seven additional checkpoints are available in the separate
 [cross-modality development extension](extensions/cross_modality/README.md).
 They are not part of the frozen paper runs.
 
 How to read it:
-- **bal.acc** (balanced accuracy) across IXI, MOLAB and MS. Guessing gives 33.3%.
-- **blank agreement**: how often the answer to the blank volume matches the answer to the real scan. A high
-  number means the image is ignored.
-- Scans are T1-weighted unless marked FLAIR.
-- "Not usable here" means the model gave no image-dependent answer on these brain MRI scans through this
-  pipeline. The model may still work on other data. Each model's `models/<model>/NOTES.md` has the details.
+- **bal.acc** (balanced accuracy) across IXI, MOLAB and MS T1, with its 95% interval. Guessing gives 33.3%.
+- The four middle columns are the share of patients given the right diagnosis in each dataset.
+- **chest CT**: balanced accuracy of normal versus abnormal on CT-RATE. Guessing gives 50%.
 
 ### Model status
 
-| model | status here | evidence |
-|---|---|---|
-| hlip | works (IXI/MOLAB) | pooled bal.acc 56.0%, MOLAB 96.7% per patient; MS T1 27.6% is its default answer (blank → MS), FLAIR 6.9% |
-| healthgpt-pro-27b | works | 51.9%, IXI 93.3%, MOLAB 60.0%; MS T1 0%, **FLAIR 82.8%** (blank → tumor) |
-| qwen3-vl-8b | partial | 48.0%, IXI 100%, MOLAB 33.3%; MS T1 3.4%, FLAIR 27.6% |
-| medgemma-1.5-4b | partial | 44.9%, blank agreement 87.5% on T1; MS **FLAIR 96.6%** (blank → normal) |
-| lingshu-7b | ignores the image | 47.8% from answering "normal"; blank agreement 85.4% |
-| qoq-med-vl-7b | ignores the image | 38.4%: "tumor/glioma" for almost every scan, MS 0% on T1 and FLAIR |
-| med-2e3 | not usable here | 23.1%; says CT for every MRI scan, blank → stroke (a setup problem is not ruled out) |
-| fleming-vl-8b | not usable here | 13.5%, 69.6% valid answers, mostly null or "normal" |
-| braingemma3d | not usable here | 2.3%: "other abnormalities" for almost every scan (a setup problem is not ruled out) |
-| radfm-qna | not usable here | "normal" for every scan (33.3%), blank agreement 79.2% |
-| m3d-lamed (Phi-3-4B, Llama-2-7B) | not run in the pilot | added for the `paper` split |
-| prima | not run | adapter ready; trained on studies with ≥ 2 series, IXI and MOLAB have one |
+| model | bal.acc [95% CI] | IXI | MOLAB | MS T1 | MS FLAIR | chest CT | what it does |
+|---|---|---|---|---|---|---|---|
+| hlip (reference, not an LLM) | 69.4 [62.8, 76.1] | 80.8 | 90.7 | 36.7 | 60.0 | 60.0 | best model; blank → MS |
+| qwen3-vl-8b | 46.2 [42.7, 49.8] | 100 | 38.7 | 0 | 13.3 | 61.7 | mostly answers "normal" |
+| medgemma-1.5-4b | 44.2 [38.1, 50.6] | 83.3 | 29.3 | 20.0 | 96.7 | 36.7 | Q&A answers change when options are reversed (4% stable) |
+| lingshu-7b | 44.1 [40.4, 47.8] | 97.5 | 34.7 | 0 | 96.7 | 0.0 | mostly "normal"; no diagnosis on chest CT |
+| m3d-lamed-llama2 | 40.3 [33.6, 46.9] | 70.8 | 0 | 50.0 | 36.7 | 25.0 | picks an option position, not an option |
+| fleming-vl-8b | 37.7 [35.0, 40.6] | 98.3 | 14.7 | 0 | 0 | 56.7 | reasoning loops in 10.7% of answers |
+| qoq-med-vl-7b | 35.2 [32.7, 37.6] | 10.8 | 94.7 | 0 | 0 | 43.3 | mostly answers "tumor" |
+| healthgpt-pro-27b | 32.7 [28.0, 37.3] | 34.2 | 64.0 | 0 | 63.3 | 81.7 | answers only "T1" for 44% of brain scans; 45.1 in Q&A |
+| radfm-qna | 18.3 [15.3, 21.4] | 55.0 | 0 | 0 | 0 | 1.7 | not validated: same answer to its demo image and a blank |
+| med-2e3 | 12.5 [8.8, 16.6] | 27.5 | 6.7 | 3.3 | 3.3 | 48.3 | calls brain MRI "CT" and "stroke" |
+| m3d-lamed-phi3 | 7.3 [4.4, 10.4] | 12.5 | 9.3 | 0 | 0 | 50.0 | calls brain MRI "CT" and "stroke" |
+| braingemma3d | 3.4 [1.6, 5.6] | 7.5 | 2.7 | 0 | 0 | 35.0 | "other abnormalities" for almost every scan |
+| prima | not run | | | | | | trained on studies with ≥ 2 series, IXI and MOLAB have one |
 
 Two things limit what any score can mean:
 - **FLAIR.** MS is the only dataset with FLAIR scans (IXI has none, MOLAB is T1 with contrast). A model that says
   "MS" whenever it sees FLAIR scores the same as one that actually finds the lesions.
-- **Dataset recognition.** Acquisition details alone (voxel spacing, volume shape, intensities) identify which
-  dataset a scan comes from most of the time, so a model can score partly by recognising the scanner rather than
-  the disease. `tools/site_baseline.py` measures this.
+- **Dataset recognition.** Acquisition details alone (voxel spacing, volume shape, intensities) identify the
+  dataset, and so the diagnosis, for 92.4% of patients (`tools/site_baseline.py`). A model can score partly by
+  recognising the scanner rather than the disease.
+
+The pilot (split `eval`, 30 patients per dataset, 21 Nov) is superseded: its prompt differed per dataset, its images
+were stretched and its MS subtype labels were wrong. Do not cite its numbers.
 
 ## How it works
 
@@ -69,7 +69,7 @@ answer. Everything else is shared, in `common/`:
 4. save one record per scan; a crashed or interrupted job resumes where it stopped (`common/runner.py`).
 
 `evaluation/evaluate.py` then turns the saved answers into the per-model tables, confusion matrices and
-blank-volume agreement. `evaluation/stats.py` writes the tables for the paper.
+blank-volume agreement. `evaluation/stats.py` writes the tables and figures for the paper.
 
 ```
 common/        shared pipeline: runner, datasets, volume loading, prompts, parsing, Q&A bank
@@ -109,8 +109,9 @@ sbatch -J <model> jobs/run_model.sh <model> --split paper --controls
 ```
 
 `<model>` is the folder name under `models/` (e.g. `healthgptpro27b`). `--controls` adds the blank-volume runs.
-`bash jobs/run_all.sh dev|main|second` submits every model at once; `DRY_RUN=1` in front prints the commands
-without submitting.
+`bash jobs/run_all.sh dev|main|second` submits each block as one array job (`--array=0-N%1`, one model per task,
+one at a time); `DRY_RUN=1` in front prints the commands without submitting. By hand, for any set of models:
+`sbatch --array=0-2%1 -J <name> jobs/run_model.sh hlip,lingshu7b,qwen3vl8b <runner args...>`.
 
 **Scoring**, back on the laptop:
 
