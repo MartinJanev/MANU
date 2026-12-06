@@ -45,6 +45,40 @@ also do not isolate modality effects from anatomy and task.
   parser failures and disagreeing answers separately; do not omit a failed
   call to raise agreement. Keep raw logs and restricted references private.
 
-The November 27 gap-filling jobs are not included in the CSV: their current
-accounting and output files have not yet been verified. Missing evidence is
-not a failed run or a zero score.
+## November 27 follow-ups (collected December 6)
+
+All nine Slurm jobs completed with exit `0:0`. We checked all 73 saved
+per-call records against the corresponding run summaries. This establishes
+generation, not correct answers. See [`nov27_followups.csv`](nov27_followups.csv)
+for counts from the original pilot harness, not this PR's adapters.
+
+- **Chest CT:** Hulu chose absent 8/8 times. LaMed also chose absent 8/8
+  if an answer such as “B. absent” is accepted; none followed the
+  letter-only instruction. Each matched 7/8 report-derived labels, missing
+  the only positive target. SGMRI followed the requested format on 0/8
+  questions; all eight outputs ended in an explicit `A` (present), which
+  would match 1/8 if extracted separately. ClinFusion chose absent on all
+  six questions for its three remaining patients; those six references were
+  negative. NeuroVFM produced 4/4 valid native JSON reports, but three
+  named the wrong body region in the exam type.
+- **Brain MRI transfer:** On three single-series inputs (one from each
+  cohort), NV gave no valid option letters, Photon chose “Normal” three
+  times, RadSight chose “Other or indeterminate” three times, and
+  ClinFusion chose that option twice and “Tumor” once. The last option
+  combines two meanings and is not an explicit abstention measure.
+
+`letter_only_answers` accepts a single allowed option letter with optional
+trailing punctuation. Question counts are left blank for report-only runs.
+Report token caps and schema validity do not measure diagnostic correctness.
+
+## Matched second round
+
+Start with one structured adapter on the shared `dev` cases and blank
+controls. If it passes the documented validation gate, use the identical
+paper cases, prompts, controls and current scoring, with a separate output
+root and a recorded post-freeze roster addition. Validate that its records
+pass the existing completeness and one-row-per-patient checks before plotting
+it beside the original results. Keep the original figures and tables intact.
+Do not add NeuroVFM to the diagnosis figures without agreeing on a diagnosis
+task and validation plan first. Access to the existing paper data and private
+references is a prerequisite; the dev-only launcher does not run this round.
