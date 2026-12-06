@@ -19,7 +19,7 @@ blank as to the real scan, it is not looking at the image.
 
 From the `paper` split: 285 patients, one scan each (IXI 120, MOLAB 75, MS 30, CT-RATE 60), plus FLAIR for the 30
 MS patients. All 36 runs finished between 23 and 29 Nov 2026 and cover every patient. The rules were fixed before
-the runs in [`evaluation/PROTOCOL.md`](evaluation/PROTOCOL.md), and `evaluation/stats.py` writes every table.
+the runs in [`evaluation/PROTOCOL.md`](evaluation/PROTOCOL.md), and `evaluation/stats.py` writes every table and figure.
 
 How to read it:
 - **bal.acc** (balanced accuracy) across IXI, MOLAB and MS T1, with its 95% interval. Guessing gives 33.3%.
@@ -33,7 +33,7 @@ How to read it:
 | hlip (reference, not an LLM) | 69.4 [62.8, 76.1] | 80.8 | 90.7 | 36.7 | 60.0 | 60.0 | best model; blank → MS |
 | qwen3-vl-8b | 46.2 [42.7, 49.8] | 100 | 38.7 | 0 | 13.3 | 61.7 | mostly answers "normal" |
 | medgemma-1.5-4b | 44.2 [38.1, 50.6] | 83.3 | 29.3 | 20.0 | 96.7 | 36.7 | Q&A answers change when options are reversed (4% stable) |
-| lingshu-7b | 44.1 [40.4, 47.8] | 97.5 | 34.7 | 0 | 0 | 0.0 | mostly "normal"; no diagnosis on chest CT |
+| lingshu-7b | 44.1 [40.4, 47.8] | 97.5 | 34.7 | 0 | 96.7 | 0.0 | mostly "normal"; no diagnosis on chest CT |
 | m3d-lamed-llama2 | 40.3 [33.6, 46.9] | 70.8 | 0 | 50.0 | 36.7 | 25.0 | picks an option position, not an option |
 | fleming-vl-8b | 37.7 [35.0, 40.6] | 98.3 | 14.7 | 0 | 0 | 56.7 | reasoning loops in 10.7% of answers |
 | qoq-med-vl-7b | 35.2 [32.7, 37.6] | 10.8 | 94.7 | 0 | 0 | 43.3 | mostly answers "tumor" |
@@ -65,7 +65,7 @@ answer. Everything else is shared, in `common/`:
 4. save one record per scan; a crashed or interrupted job resumes where it stopped (`common/runner.py`).
 
 `evaluation/evaluate.py` then turns the saved answers into the per-model tables, confusion matrices and
-blank-volume agreement. `evaluation/stats.py` writes the tables for the paper.
+blank-volume agreement. `evaluation/stats.py` writes the tables and figures for the paper.
 
 ```
 common/        shared pipeline: runner, datasets, volume loading, prompts, parsing, Q&A bank

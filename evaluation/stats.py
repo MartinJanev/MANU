@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Every number of the paper, from results/<model>/paper/ only: LaTeX tables, none typed by hand.
+"""Every number of the paper, from results/<model>/paper/ only: LaTeX tables and figures, none typed by hand.
 
 A dataset of a run is scored only when it holds exactly the split's patients (one record each), otherwise its cells
 are \\TBD. An error record or a null answer is a wrong answer, never a dropped one. The rules are fixed in
 evaluation/PROTOCOL.md; change them there first.
 
-Usage:  python3 -I evaluation/stats.py [--results results] [--out paper/tables] [--splits splits.json]
+Usage:  python3 -I evaluation/stats.py [--results results] [--out paper/tables] [--figures paper/figures]
+                                       [--splits splits.json]      (the figures need matplotlib)
 """
 import argparse
 import collections
@@ -40,6 +41,9 @@ DAGGER_NOTE = ("$^\\dagger$ Ran, but could not be validated: on its authors' own
                "the image and to a blank input.")
 QNA_NATIVE = ("radfm-qna", "m3d-lamed-phi3", "m3d-lamed-llama2", "med-2e3")
 TBD = "\\TBD"
+# diagnosis -> its short name in the tables and figures (None: unparseable or no diagnosis)
+ANSWER_NAMES = {"normal": "normal", "tumor": "tumor", "multiple sclerosis": "MS", "stroke": "stroke",
+                "other abnormalities": "other", None: "no answer"}
 
 Row = collections.namedtuple("Row", "patient pred meta error")
 
@@ -259,6 +263,33 @@ def write_tables(results, out, splits):
         ["Model", "IXI", "MOLAB", "MS", "MS FLAIR", "Bal.\\ acc.\\ [95\\% CI]", "Acc.", "M-F1", "W-F1"],
         rows, "scriptsize"))
 
+    def main_row(key, shown):
+        r, flair = run(key), run(f"{key}-flair")
+        recalls = [num(float(correct(r[d], d).mean()) if d in r else None) for d in BRAIN]
+        bal = top = TBD
+        if complete(r):
+            low, high = interval(r)
+            bal = f"{num(diagnosis(r)['bal_acc'])} [{num(low)}, {num(high)}]"
+            brain = [x for d in BRAIN for x in r[d]]
+            answer, count = collections.Counter(field(x.pred, "diagnosis_name") for x in brain).most_common(1)[0]
+            top = f"{ANSWER_NAMES[answer]} {num(count / len(brain))}"
+        return [shown, *recalls, bal, num(float(correct(flair["ms"], "ms").mean()) if "ms" in flair else None),
+                num(chest(r)["bal_acc"]) if "ct_rate" in r else TBD, top]
+
+    rows = grouped(main_row)
+    rows += [None, ["Constant answer", "--", "--", "--", num(1 / 3), "--", num(0.5), "--"],
+             ["Acquisition only", "--", "--", "--", num(acquisition_baseline(results)), "--", "--", "--"]]
+    save("main", latex(
+        f"Main results (\\%). Recall of the diagnosis per dataset (IXI $n={n['ixi']}$, MOLAB $n={n['molab']}$, MS "
+        f"T1 $n={n['ms']}$) and their balanced accuracy with its 95\\% bootstrap interval, the primary outcome. FLAIR: "
+        "recall on MS FLAIR only, as no other dataset is FLAIR. Chest CT: balanced accuracy of normal versus abnormal "
+        f"(CT-RATE, $n={n['ct_rate']}$). Top answer: the diagnosis a model gives most often on the brain "
+        "datasets, with its share. An unparseable answer counts as wrong. Acquisition only: a classifier that sees "
+        "voxel spacing, volume shape and intensity percentiles, but no anatomy. " + DAGGER_NOTE,
+        "tab:main", "@{}lrrrcrrl@{}",
+        ["Model", "IXI", "MOLAB", "MS", "Bal.\\ acc.\\ [95\\% CI]", "FLAIR", "Chest CT", "Top answer"],
+        rows, "scriptsize"))
+
     classes = ("normal", "tumor", "multiple sclerosis", "stroke", "other abnormalities", None)
 
     def confusion_rows(key, shown):
@@ -334,33 +365,30 @@ def write_tables(results, out, splits):
             ps.append(p)
     adjusted = holm(ps)
 
-    def prompting_row(key, shown):
-        if key not in tests:
-            return [shown] + [TBD] * 5
-        full, qna, diff, i = tests[key]
-        return [shown, num(full), num(qna), signed(diff), f"{adjusted[i]:.3f}",
-                num(position_agreement(results, f"{key}-qna"))]
-
-    save("prompting", latex(
-        "Prompting strategies on the same models and patients: balanced accuracy of the diagnosis (\\%), the "
-        "difference (Q\\&A minus full prompt) with its Holm-corrected paired permutation $p$, and the share of "
-        "Q\\&A answers that survive reversing the options.",
-        "tab:prompting", "@{}lrrrrr@{}", ["Model", "Full prompt", "Q\\&A", "Difference", "$p$", "Order-stable"],
-        grouped(prompting_row, (MODELS_SLICES,))))
-
-    def prior_row(key, shown):
-        base, prior, cells = run(key), run(f"{key}-prior"), [shown]
+    def strategies_row(key, shown):
+        cells = [shown]
+        if key in tests:
+            full, qna, diff, i = tests[key]
+            cells += [num(full), num(qna), f"{signed(diff)} ({adjusted[i]:.3f})",
+                      num(position_agreement(results, f"{key}-qna"))]
+        else:
+            cells += [TBD] * 4
         for name, dataset in (("primary_origin", "molab"), ("ms_type", "ms")):
-            for r in (base, prior):
-                f = fine(r, name) if dataset in r else None
-                cells.append(num(f and f["accuracy"]))
+            base, prior = (fine(r, name) if dataset in r else None for r in (run(key), run(f"{key}-prior")))
+            cells.append(f"{num(base and base['accuracy'])} $\\rightarrow$ {num(prior and prior['accuracy'])}")
         return cells
 
-    rows = grouped(prior_row, (MODELS_SLICES,))
-    rows += [None, ["Majority class", num(baselines.get("primary_origin")), "--", num(baselines.get("ms_type")), "--"]]
-    save("prior", latex("Base versus prior knowledge (\\% correct). The prior prompt states the diagnosis, so only "
-                        "the fields it does not state are scored.", "tab:prior", "@{}lrrrr@{}",
-                        ["Model", "Origin, base", "Origin, prior", "Subtype, base", "Subtype, prior"], rows))
+    rows = grouped(strategies_row, (MODELS_SLICES,))
+    rows += [None, ["Majority class", "--", "--", "--", "--", num(baselines.get("primary_origin")),
+                    num(baselines.get("ms_type"))]]
+    save("strategies", latex(
+        "Prompting and prior knowledge, for the six full-prompt models on the same patients (\\%). Left: balanced "
+        "accuracy of the diagnosis with the full prompt and asked field by field (Q\\&A), their difference with its "
+        "Holm-corrected paired permutation $p$, and the share of Q\\&A answers that survive reversing the options. "
+        "Right: accuracy of the primary origin (MOLAB) and the MS subtype, base $\\rightarrow$ prior (without "
+        "$\\rightarrow$ with the diagnosis stated in the prompt).",
+        "tab:strategies", "@{}lrrrrcc@{}",
+        ["Model", "Full prompt", "Q\\&A", "Difference ($p$)", "Order-stable", "Origin", "Subtype"], rows, "scriptsize"))
 
     def failures_row(key, shown):
         r = run(key)
@@ -402,14 +430,119 @@ def write_tables(results, out, splits):
         [pairs_row(j) for j in range(len(names))], "tiny"))
 
 
+# Figure colours: the dataviz skill's reference palette, slots 1-5 in its fixed order, checked with its validator on
+# white (adjacent pairs: CVD dE >= 11.8, normal vision >= 20.5); "no answer" is a neutral grey on purpose.
+ANSWER_COLORS = {"normal": "#257de0", "tumor": "#f47230", "multiple sclerosis": "#00b894", "stroke": "#f2a600",
+                 "other abnormalities": "#ee7fac", None: "#5e5e5e"}
+INK, MUTED = "#191919", "#666666"
+GROUP_NAMES = ("Natively 3D MLLMs", "Slice and video MLLMs", "Reference classifier")
+
+
+def figure_rows(results, splits):
+    """(group name, [(key, label, run)]) for the complete runs, each group sorted by balanced accuracy."""
+    groups = []
+    for title, group in zip(GROUP_NAMES, (MODELS_3D, MODELS_SLICES, MODELS_REFERENCE)):
+        runs = [(key, shown + ("†" if key in NOT_VALIDATED else ""), load_run(results, key, splits))
+                for key, shown in group.items()]
+        runs = sorted((x for x in runs if complete(x[2])), key=lambda x: -diagnosis(x[2])["bal_acc"])
+        if runs:
+            groups.append((title, runs))
+    return groups
+
+
+def write_figures(results, out, splits):
+    """Figure 1, balanced_accuracy.pdf: every model with its 95% interval against the two baselines.
+    Figure 2, answers.pdf: what each model answers on each brain dataset (the confusion table, as shares)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    groups = figure_rows(results, splits)
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": MUTED, "axes.labelcolor": INK, "xtick.color": MUTED,
+                         "ytick.color": INK, "pdf.fonttype": 42})
+    labels, y, ticks, headers, pos = [], [], [], [], 0.0
+    for title, runs in groups:  # top to bottom: a group header, then its models
+        headers.append((title, pos))
+        pos += 1
+        for key, label, run in runs:
+            labels.append((label, run))
+            ticks.append(pos)
+            pos += 1
+        pos += 0.4
+    height = 0.6 + 0.17 * pos
+
+    # Figure 1: balanced accuracy, one series in ink (the groups are labelled, not coloured)
+    fig, ax = plt.subplots(figsize=(6.2, height))
+    for (label, run), t in zip(labels, ticks):
+        d, (low, high) = diagnosis(run), interval(run)
+        ax.plot([100 * low, 100 * high], [t, t], color=INK, lw=1.5, solid_capstyle="round")
+        ax.plot(100 * d["bal_acc"], t, "o", color=INK, ms=5)
+    for x, text, style in ((100 / 3, "constant answer", "--"),
+                           (100 * (acquisition_baseline(results) or float("nan")), "acquisition only", ":")):
+        ax.axvline(x, color=MUTED, lw=1, ls=style, zorder=0)
+        ax.text(x + 1, -0.9, text, color=MUTED, va="center")
+    for title, t in headers:  # on a white patch, so a baseline line passes behind it
+        ax.text(0, t, title, fontweight="bold", va="center", bbox={"facecolor": "white", "edgecolor": "none", "pad": 1})
+    ax.set_yticks(ticks, [label for label, _ in labels])
+    ax.set_ylim(pos - 0.2, -1.5)
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("Balanced accuracy of the diagnosis on IXI, MOLAB and MS (%), with 95% interval")
+    ax.grid(axis="x", color="#e6e6e6", lw=0.6)
+    ax.set_axisbelow(True)
+    ax.tick_params(axis="y", length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(out / "balanced_accuracy.pdf", metadata={"CreationDate": None})
+    plt.close(fig)
+
+    # Figure 2: share of each answer per model and dataset, one panel per dataset
+    fig, axes = plt.subplots(1, len(BRAIN), figsize=(6.2, height + 0.3), sharey=True)
+    for ax, dataset in zip(axes, BRAIN):
+        for (label, run), t in zip(labels, ticks):
+            counts = collections.Counter(field(r.pred, "diagnosis_name") for r in run[dataset])
+            left = 0.0
+            for answer, color in ANSWER_COLORS.items():
+                share = 100 * counts[answer] / len(run[dataset])
+                if share:
+                    ax.barh(t, share, left=left, height=0.72, color=color, edgecolor="white", lw=0.8)
+                left += share
+        name = {"ixi": "IXI", "molab": "MOLAB", "ms": "MS (T1)"}[dataset]
+        ax.set_title(f"{name}: truth {ANSWER_NAMES[TRUTH_DIAG[dataset]]}", fontsize=8, color=INK)
+        ax.set_xlim(0, 100)
+        ax.set_xticks([0, 50, 100])
+        ax.tick_params(axis="y", length=0)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+    for title, t in headers:
+        axes[0].text(0, t, title, fontweight="bold", va="center")
+    axes[0].set_yticks(ticks, [label for label, _ in labels])
+    axes[0].set_ylim(pos - 0.2, -1.0)
+    axes[1].set_xlabel("Share of patients (%)")
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in ANSWER_COLORS.values()]
+    fig.legend(handles, [ANSWER_NAMES[a] for a in ANSWER_COLORS], loc="upper center", ncol=len(ANSWER_COLORS),
+               frameon=False, handlelength=1.2, columnspacing=1.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    fig.subplots_adjust(wspace=0.2)  # room between the panels' "100" and "0"
+    fig.savefig(out / "answers.pdf", metadata={"CreationDate": None})
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--results", default=str(MANU / "results"))
     ap.add_argument("--out", default=str(MANU / "paper" / "tables"))
+    ap.add_argument("--figures", default=str(MANU / "paper" / "figures"))
     ap.add_argument("--splits", default=str(MANU / "splits.json"))
     a = ap.parse_args()
-    write_tables(a.results, a.out, load_splits(a.splits))
+    splits = load_splits(a.splits)
+    write_tables(a.results, a.out, splits)
     print(f"tables written to {a.out}")
+    write_figures(a.results, a.figures, splits)
+    print(f"figures written to {a.figures}")
 
 
 if __name__ == "__main__":

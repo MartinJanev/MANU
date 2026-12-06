@@ -5,7 +5,11 @@ Reads details.raw of every row in results/<model>/<split>/*_details.jsonl, parse
 current code and rewrites the processed, controls and details files. The directory is copied to
 results/archive/<model>/<split>_reparse_<time>/ first; run_info.json lists the re-score under "reparsed".
 
+--values: after a fix in common.schema.normalize_values, any model: the saved details.raw_values are normalized
+again (the answers are not re-parsed); error rows stay as they are.
+
 Usage: python3 -I tools/reparse.py healthgpt-pro-27b|medgemma-1.5-4b dev|eval [--results results]
+       python3 -I tools/reparse.py <any results folder name> <split> --values
        (needs the adapters' imports: numpy, nibabel, scipy, Pillow)
 """
 import argparse
@@ -59,9 +63,9 @@ def _commit():
         return None
 
 
-def reparse(results, model, split):
+def reparse(results, model, split, values_only=False):
     """Re-score results/<model>/<split>; returns the backup directory."""
-    reparser = REPARSERS[model]
+    reparser = None if values_only else REPARSERS[model]
     out_dir = Path(results) / model / split
     if not out_dir.is_dir():
         raise FileNotFoundError(out_dir)
@@ -86,12 +90,15 @@ def reparse(results, model, split):
         changed = 0
         for detail in details_rows:
             image_path = detail["image_path"]
-            if image_path not in records:
+            if image_path not in records or (values_only and detail.get("error")):
                 continue
             adapter_details = {k: v for k, v in detail["details"].items() if k != "raw_values"}
             error = None
             try:
-                raw_values = reparser(adapter_details.get("raw", ""), dataset, adapter_details)
+                if values_only:
+                    raw_values = detail["details"].get("raw_values") or {}
+                else:
+                    raw_values = reparser(adapter_details.get("raw", ""), dataset, adapter_details)
                 values = normalize_values(dataset, raw_values)
             except PredictionError as e:
                 raw_values, values, error = {}, {}, f"{type(e).__name__}: {e}"
@@ -111,18 +118,22 @@ def reparse(results, model, split):
         _write_jsonl(details_path, details_rows)
         print(f"{dataset}: {changed} of {len(details_rows)} rows changed", flush=True)
 
-    info.setdefault("reparsed", []).append({"time": datetime.datetime.now().isoformat(), "git_commit": _commit()})
+    info.setdefault("reparsed", []).append({"time": datetime.datetime.now().isoformat(), "git_commit": _commit(),
+                                            **({"values_only": True} if values_only else {})})
     (out_dir / "run_info.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     return backup
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("model", choices=sorted(REPARSERS))
+    ap.add_argument("model", help=f"{' or '.join(sorted(REPARSERS))}; any results folder name with --values")
     ap.add_argument("split")
     ap.add_argument("--results", default=str(MANU / "results"))
+    ap.add_argument("--values", action="store_true", help="only normalize the saved raw_values again")
     a = ap.parse_args()
-    backup = reparse(a.results, a.model, a.split)
+    if not a.values and a.model not in REPARSERS:
+        ap.error(f"{a.model} has no re-parser; use --values to normalize its saved raw_values again")
+    backup = reparse(a.results, a.model, a.split, values_only=a.values)
     print(f"previous files copied to {backup}")
 
 

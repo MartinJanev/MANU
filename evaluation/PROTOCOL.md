@@ -85,4 +85,6 @@ answer) and the chest question of CT-RATE, which is scored separately.
 
 ## Deviations
 
-None. Main and second stage submitted together after the freeze (jobs 3037-3072). They ran between 23 and 29 Nov as the shared GPU became free: all 36 exit 0, every patient covered. Six answers without usable JSON (MedGemma 1.5: 5 CT-RATE, 1 MOLAB prior) count as wrong, as fixed above; nothing was rerun.
+2026-12-06, a scoring fix after the runs (code review F1, `reviews/2026-12_review.md`): `schema.normalize_values` stored the answer "multiple_sclerosis" (underscore) as null, so it counted as wrong. Underscore and space now match. The saved answers were normalized again without any rerun (`tools/reparse.py --values`); only Lingshu changed: MS FLAIR 0.0 -> 96.7% (29 of 30), and 14 prior answers whose diagnosis is not scored. Every other number in the tables is unchanged. Earlier files: `results/archive/lingshu-7b-flair/`, `results/archive/lingshu-7b-prior/`, `results/archive/paper_tables/`.
+
+Main and second stage submitted together after the freeze (jobs 3037-3072). They ran between 23 and 29 Nov as the shared GPU became free: all 36 exit 0, every patient covered. Six answers without usable JSON (MedGemma 1.5: 5 CT-RATE, 1 MOLAB prior) count as wrong, as fixed above; nothing was rerun.
