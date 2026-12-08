@@ -58,7 +58,7 @@ BANK: Dict[str, object] = {
                                           ("Ischemic", "Hemorrhagic", "Both", "Cannot be determined"),
                                           ("ischemic", "hemorrhagic", None, None)),
     "severity_score": Question("severity_score", "How severe is the abnormality?",
-                               ("None", "Mild", "Moderate", "Severe"), (0.0, 0.25, 0.5, 0.75)),
+                               ("None", "Mild", "Moderate", "Severe"), (0.0, 1 / 3, 2 / 3, 1.0)),
     # Metastasis origin: R1 -> R2 -> R3 -> R4 on "Other"; "lung" leads to the lung-type question instead.
     "primary_origin": [
         Question("primary_origin",
@@ -73,11 +73,11 @@ BANK: Dict[str, object] = {
         Question("primary_origin",
                  "If this is a brain metastasis, where is the primary cancer most likely located?",
                  ("Bone sarcoma", "Unknown primary", "Other", "Cannot be determined"),
-                 ("bone-sarcoma", "unknown", "unknown", "unknown")),
+                 ("bone-sarcoma", "unknown", None, None)),  # only "Unknown primary" is a diagnosis
     ],
     "lung_type": Question("primary_origin", "Is the primary lung cancer small cell or non-small cell?",
                           ("Non-small cell lung cancer", "Small cell lung cancer", "Unknown", "Not lung"),
-                          ("lung-NSCLC", "lung-SCLC", "unknown", "unknown")),
+                          ("lung-NSCLC", "lung-SCLC", None, None)),
     "ms_type": Question("ms_type", "Which type of multiple sclerosis is this?",
                         ("Relapsing-remitting", "Secondary progressive", "Primary progressive",
                          "Cannot be determined"), ("SMRR", "SMSP", "SMPP", None)),
