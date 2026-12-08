@@ -47,8 +47,8 @@ def test_dev_gate_uses_saved_outputs_not_job_exit(tmp_path, real, blank, message
             tag = run.runner.DATASETS[d]["tag"]
             for suffix, record in (("processed", real), ("controls", blank)):
                 (folder / f"ext_{tag}_{suffix}.jsonl").write_text(json.dumps({"output": record}) + "\n")
+    issues = run.validate_dev(dev, flair, splits)
     if message:
-        with pytest.raises(ValueError, match=message):
-            run.validate_dev(dev, flair, splits)
+        assert any(message in issue for issue in issues)
     else:
-        run.validate_dev(dev, flair, splits)
+        assert not issues

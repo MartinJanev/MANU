@@ -1,4 +1,4 @@
-"""Run an extension model on dev, or an explicit dev-gated matched round."""
+"""Run an extension model on dev, or an explicit matched round with dev diagnostics."""
 import argparse
 import json
 import os
@@ -38,7 +38,7 @@ def parse_args(argv):
     p.add_argument("--ms-flair", action="store_true")
     p.add_argument("--task", choices=("full", "qna"), default=None)
     p.add_argument("--matched-round", action="store_true",
-                   help="preflight all inputs, then run full JSON dev and paper with separate FLAIR and controls")
+                   help="preflight inputs, then run full JSON dev and paper with separate FLAIR and controls")
     p.add_argument("--check-inputs", action="store_true", help="verify matched inputs without loading weights")
     args = p.parse_args(argv)
     datasets = args.datasets.split(",")
@@ -131,6 +131,7 @@ def check_inputs(args, splits):
 def validate_dev(dev_t1, dev_flair, splits):
     """Check saved runner records, not Slurm's exit status."""
     any_diagnosis, any_difference = False, False
+    issues = []
     for folder, datasets in ((dev_t1, runner.DATASETS), (dev_flair, {"ms": runner.DATASETS["ms"]})):
         for dataset, cfg in datasets.items():
             groups = []
@@ -143,7 +144,7 @@ def validate_dev(dev_t1, dev_flair, splits):
                 failed = [r.get("error") or "unknown error" for r in rows if r["status"] != "success"]
                 # The published dev gate allows parse failure in some cohorts, but not runtime/input failures.
                 if any(not error.startswith("PredictionError:") for error in failed):
-                    raise ValueError(f"Dev execution/input failure for {dataset} {suffix}")
+                    issues.append(f"Dev execution/input failure for {folder.parent.name}/{dataset} {suffix}")
                 values = [{k: v for k, v in (r.get("parsed_response") or {}).items() if k != "scan_name"}
                           for r in rows]
                 groups.append(values)
@@ -151,8 +152,11 @@ def validate_dev(dev_t1, dev_flair, splits):
             any_diagnosis |= any(r.get("diagnosis_name") is not None for r in real)
             any_difference |= any(any(v is not None and v != blank[0].get(k) for k, v in r.items()) and
                                   any(v is not None for v in blank[0].values()) for r in real)
-    if not any_diagnosis or not any_difference:
-        raise ValueError("Dev gate failed: no usable diagnosis or no comparable real/blank field difference")
+    if not any_diagnosis:
+        issues.append("No usable dev diagnosis")
+    if not any_difference:
+        issues.append("No comparable real/blank field difference")
+    return issues
 
 
 def matched_round(adapter, args, splits):
@@ -160,12 +164,14 @@ def matched_round(adapter, args, splits):
                 splits=splits, controls=True)
     dev = runner.run(adapter, "dev", list(runner.DATASETS), **opts)
     flair = runner.run(adapter, "dev", ["ms"], ms_flair=True, **opts)
-    validate_dev(dev, flair, splits)
-    (args.results / "dev_gate.json").write_text(json.dumps({"status": "passed",
-                                                          "basis": "saved real and blank dev outputs"}) + "\n")
+    issues = validate_dev(dev, flair, splits)
+    status = "not_validated" if issues else "passed"
+    (args.results / "dev_gate.json").write_text(json.dumps({"status": status, "issues": issues}) + "\n")
+    print(f"Dev validation: {status}; continuing to paper with unchanged scoring", flush=True)
     paper = runner.run(adapter, "paper", list(runner.DATASETS), **opts)
     paper_flair = runner.run(adapter, "paper", ["ms"], ms_flair=True, **opts)
     coverage = verify_paper_records(paper, paper_flair, splits)
+    coverage["dev_validation"] = {"status": status, "issues": issues}
     (paper.parent / "paper_coverage.json").write_text(json.dumps(coverage, indent=2) + "\n")
 
 

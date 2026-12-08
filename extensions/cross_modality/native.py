@@ -148,6 +148,12 @@ def nv_batch(processor, source, prompt, ct, blank):
         batch = processor(text=text, images3d=[str(source)], anatomy_region="chest" if ct else None,
                           return_tensors="pt")
     for notice in recorded:
+        # The deliberately uniform CT control has no chest bounds. Preserve
+        # the processor's documented fallback only for that control.
+        message = str(notice.message)
+        if (ct and blank and message.startswith("AnatomySpatialCropd could not determine chest z bounds for ")
+                and message.endswith("; using a centered x/y crop at the superior z edge.")):
+            continue
         if not (notice.category is FutureWarning
                 and notice.filename.endswith("/monai/utils/deprecate_utils.py")
                 and str(notice.message).startswith("monai.transforms.spatial.dictionary Orientationd.__init__:labels:")):
@@ -259,9 +265,8 @@ def load(kind, assets):
             raise RuntimeError("Use the strict ClinFusion source from prepare_source")
         return adapter, model, info, model.model.visual.pe_3d.visual
 
-    config = AutoConfig.from_pretrained(path, local_files_only=True)
-    config._attn_implementation = "sdpa"
     if kind == "photon":
+        config = AutoConfig.from_pretrained(path, local_files_only=True)
         spec = importlib.util.spec_from_file_location(
             "pinned_photon_s1", assets["source"] / "swift/photon/modeling_photon_s1.py")
         module = importlib.util.module_from_spec(spec)
@@ -273,8 +278,9 @@ def load(kind, assets):
                      "load_volume": photon_loader(assets["source"])}
     else:
         from radsight.model.processor import RadSightProcessor
-        from radsight.model.radsight_qwen2 import RadSightQwen3ForCausalLM as cls
+        from radsight.model.radsight_qwen2 import RadSightQwen3Config, RadSightQwen3ForCausalLM as cls
 
+        config = RadSightQwen3Config.from_pretrained(path, local_files_only=True)
         siglip = assets["siglip"]
         # The upstream constructor selects its implementation from the path name.
         if "VL3-SigLIP-NaViT" not in siglip.name:
@@ -284,6 +290,7 @@ def load(kind, assets):
         config.use_token_compression = False
         tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True, use_fast=False)
         processor = RadSightProcessor(image_processor=None, tokenizer=tokenizer)
+    config._attn_implementation = "sdpa"
     model, info = cls.from_pretrained(path, config=config, weights_only=True, torch_dtype=torch.bfloat16, **kwargs)
     if kind == "radsight":
         encoder = model.get_vision_encoder(modal="image")

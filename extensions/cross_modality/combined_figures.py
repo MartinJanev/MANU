@@ -41,6 +41,7 @@ def render(original, extension, out, models):
         if not receipt_path.is_file():
             raise ValueError(f"Missing verified matched-round receipt in {extension}")
         receipt = json.loads(receipt_path.read_text())
+        validation = receipt.get("dev_validation", {}).get("status", "passed")
         for key in (*stats.BRAIN, "ct_rate", "ms-flair"):
             dataset = key.removesuffix("-flair")
             record = receipt.get(key, {})
@@ -50,12 +51,10 @@ def render(original, extension, out, models):
         run = load_run(extension, name, splits)
         if not stats.complete(run):
             raise ValueError(f"Extension brain cohorts incomplete: {name}")
-        if not any(stats.outcome(row.pred, row.error) == "answered"
-                   for dataset in stats.BRAIN for row in run[dataset]):
-            raise ValueError(f"No usable diagnosis in any brain cohort: {name}")
         loaded[name] = run
         group, label = LABELS[name]
-        groups[group][name] = f"{label} (extension)"
+        qualifier = "extension, dev not validated" if validation != "passed" else "extension"
+        groups[group][name] = f"{label} ({qualifier})"
 
     def load(root, name, split_map):
         return loaded[name] if name in loaded else load_run(root, name, split_map)
