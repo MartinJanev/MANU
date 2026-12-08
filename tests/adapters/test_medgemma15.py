@@ -108,13 +108,15 @@ def test_build_messages_numbers_slices_from_one():
     assert [c.get("text", c.get("image")) for c in msgs[0]["content"]] == ["I", "a", "SLICE 1", "b", "SLICE 2", "Q"]
 
 
-def test_labels_are_normalised(monkeypatch):
+def test_labels_go_through_the_shared_normaliser_only(monkeypatch):
+    # the same rules as every other model (review A5): case is ignored, free phrasings are out of vocabulary
+    from common.schema import normalize_values
+
     values, details, _ = _run(monkeypatch, ANSWER)
-    assert values["diagnosis_name"] == "tumor"
-    assert details["diagnosis_name_raw"] == "Brain tumor"
+    assert values["diagnosis_name"] == "Brain tumor" and details["raw"] == ANSWER  # passed on as written
+    assert normalize_values("molab", values)["diagnosis_name"] is None
     values, _, _ = _run(monkeypatch, '{"diagnosis_name": "Normal", "modality": "MRI"}')
-    assert values["diagnosis_name"] == "normal"
-    assert details["raw"] == ANSWER
+    assert normalize_values("ixi", values)["diagnosis_name"] == "normal"
 
 
 def test_no_json_raises_with_the_raw_text(monkeypatch):

@@ -1,4 +1,7 @@
 import numpy as np
+import pytest
+
+from common.runner import PredictionError
 
 import models._qwen25vl as qwen25vl
 from common.datasets import Scan
@@ -66,11 +69,11 @@ def test_plain_json_after_think_is_parsed(monkeypatch):
     assert details["parsed_from"] == "after_think"
 
 
-def test_unclosed_think_is_empty_with_problem(monkeypatch):
-    values, details, _ = _run(monkeypatch, BBOX + '<think>Maybe {"diagnosis_name": "tumor"}, but the')
-    assert values == {}
-    assert details["problems"] == ["truncated_think"]
-    assert details["parsed_from"] is None
+def test_unclosed_think_is_an_error_that_keeps_the_answer(monkeypatch):
+    with pytest.raises(PredictionError, match="no usable JSON") as e:
+        _run(monkeypatch, BBOX + '<think>Maybe {"diagnosis_name": "tumor"}, but the')
+    assert e.value.details["problems"] == ["truncated_think"]
+    assert e.value.details["parsed_from"] is None and "<think>Maybe" in e.value.details["raw"]
 
 
 def test_generates_with_2048_new_tokens(monkeypatch):

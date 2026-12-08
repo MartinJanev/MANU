@@ -34,8 +34,9 @@ Deviations / choices:
   plus `slice_preface()` is the instruction; the rest (the schema) comes after the slices.
 - Slice order: our canonical stack, inferior -> superior (the notebook orders by DICOM InstanceNumber).
 - Blank control (zeros): MRI min-max has no range, so the slices are black; CT zeros are 0 HU through the windows.
-- `diagnosis_name` goes through `evaluation.evaluate.norm_diag` ("Normal" -> normal, "Brain tumor" -> tumor) before
-  the common normaliser; the model's own spelling is kept as `diagnosis_name_raw` in the details.
+- `diagnosis_name` goes through the common normaliser only, as for every model (case ignored, "Brain tumor" out of
+  vocabulary). Until 2026-12-08 it first went through `evaluation.evaluate.norm_diag` ("Brain tumor" -> tumor), as in
+  the paper runs; on the split paper that changed none of its 427 scores (review A5).
 - No JSON, or JSON without one valid schema value: `PredictionError` -> status "error" with the reason; the raw
   text stays in `*_details.jsonl`.
 

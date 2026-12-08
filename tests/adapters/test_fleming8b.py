@@ -1,4 +1,7 @@
 import numpy as np
+import pytest
+
+from common.runner import PredictionError
 from PIL import Image
 
 from common.datasets import Scan
@@ -77,10 +80,10 @@ def test_prompt_is_reasoning_prompt_then_11_images_then_question(monkeypatch):
     )
 
 
-def test_unclosed_think_is_empty_with_problem(monkeypatch):
-    values, details, _ = _run(monkeypatch, '<think>A draft {"modality": "CT"}, but the')
-    assert values == {}
-    assert details["problems"] == ["truncated_think"]
+def test_unclosed_think_is_an_error_that_keeps_the_answer(monkeypatch):
+    with pytest.raises(PredictionError, match="no usable JSON") as e:
+        _run(monkeypatch, '<think>A draft {"modality": "CT"}, but the')
+    assert e.value.details["problems"] == ["truncated_think"] and "A draft" in e.value.details["raw"]
 
 
 # ---------------------------------------------------------------------------

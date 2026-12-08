@@ -198,3 +198,26 @@ def test_series_is_sliced_along_its_shortest_axis(ms_scan, tmp_path):
         x, y, z = (affine @ [*ijk, 1])[:3]
         i, j, k = img.TransformPhysicalPointToIndex((-x, -y, z))  # RAS -> LPS
         assert abs(arr[k, j, i] - flair[ijk]) < 0.02
+
+
+def test_fit_slices_keeps_what_prima_accepts():
+    data = np.zeros((3, 4, 150), dtype=np.float32)
+    assert prima.fit_slices(data, np.eye(4))[2] is None and prima.fit_slices(data, np.eye(4))[0] is data
+
+
+def test_fit_slices_resamples_a_long_series_to_312_without_moving_its_ends():
+    # paper run 4096: 5 inputs over the 5000-token limit (64 tokens per 4 slices) were skipped by Prima
+    affine = np.array([[0.8, 0, 0, -10], [0, 0.8, 0, 5], [0, 0, 1.25, -40], [0, 0, 0, 1.0]])
+    data = np.broadcast_to(np.arange(400, dtype=np.float32), (3, 4, 400)).copy()  # value = slice index
+    out, new_affine, note = prima.fit_slices(data, affine)
+    assert out.shape == (3, 4, prima.MAX_SLICES) and "400 -> 312" in note
+    np.testing.assert_allclose(new_affine @ [0, 0, 311, 1], affine @ [0, 0, 399, 1])  # last slice, same place
+    np.testing.assert_allclose(new_affine @ [0, 0, 0, 1], affine @ [0, 0, 0, 1])
+    np.testing.assert_allclose(out[0, 0, [0, 311]], [0, 399], atol=1e-4)  # linear: same values at both ends
+
+
+def test_fit_slices_drops_one_of_256_slices():
+    # paper run 4096: three MOLAB 3D scans stopped inside Prima's tokenizer, which finds no slice axis in 256^3
+    data = np.zeros((3, 4, 256), dtype=np.float32)
+    out, new_affine, note = prima.fit_slices(data, np.eye(4))
+    assert out.shape == (3, 4, 255) and (new_affine == np.eye(4)).all() and "256" in note

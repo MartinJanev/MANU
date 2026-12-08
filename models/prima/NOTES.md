@@ -90,3 +90,8 @@ Smoke test (1 IXI, 1 MS): `sbatch -J prima jobs/run_model.sh prima --split dev -
   and Prima dropped it and answered on the T1 alone (dev job 3639, 2026-12-03: `Skipping series ... Too many tokens
   for FLAIR`, exit 0). Since then each series is sliced along its shortest axis (192 slices = 3072 tokens), and a
   series Prima skips makes the scan an error record (`PredictionError`) instead of a T1-only answer.
+- Paper run 4096 (2026-12-06): 5 inputs over 312 slices (1 MOLAB, 4 CT-RATE) and 3 MOLAB 3D scans that crashed Prima's tokenizer
+  (most likely 256 slices: after the in-plane resample no axis differs from 256) became error records. Since 2026-12-08
+  (review A7) `fit_slices` resamples a series over 312 slices linearly to 312, end slices in place, and drops the last
+  of exactly 256 slices; `details.series[].slices_fitted` says which. Both are deviations from Prima's pipeline,
+  for runs after the paper; the paper runs were made without them.

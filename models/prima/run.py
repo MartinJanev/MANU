@@ -71,6 +71,28 @@ def series_files(scan):
     return [("FLAIR" if os.path.basename(path) == MS_FLAIR_FILE else SERIES[scan.dataset], path)]
 
 
+# Prima's tokenizer, after its 256x256 in-plane resample: 64 tokens per 4 slices, a series over 5000 tokens skipped
+MAX_SLICES = 312
+
+
+def fit_slices(data, affine):
+    """(data, affine, note) along axis 2, the slice axis, in a slice count Prima's tokenizer accepts. Over MAX_SLICES:
+    resampled linearly to MAX_SLICES, the first and last slice in place (Prima would skip the series). Exactly 256:
+    the last slice dropped (Prima finds no slice axis in a 256^3 volume and fails). Otherwise unchanged, note None.
+    Added after the paper runs (review A7), whose 8 such scans became error records."""
+    n = data.shape[2]
+    if n > MAX_SLICES:
+        from scipy import ndimage
+
+        out = ndimage.zoom(data, (1, 1, MAX_SLICES / n), order=1)[..., :MAX_SLICES]
+        affine = np.array(affine, dtype=np.float64)
+        affine[:3, 2] *= (n - 1) / (MAX_SLICES - 1)  # zoom keeps the end slices: the step grows to fit
+        return out, affine, f"resampled {n} -> {MAX_SLICES} slices"
+    if n == 256:
+        return data[..., :255], affine, "last of 256 slices dropped"
+    return data, affine, None
+
+
 def write_study(scan, volumes, study_dir):
     """One DICOM series per NIfTI under study_dir/<n>_<name>/, from the file's own voxels and affine (Prima's reader
     does its own resampling; common.volume.load_canonical squares and pads slices, which cannot be undone exactly).
@@ -88,10 +110,11 @@ def write_study(scan, volumes, study_dir):
         # 192 x 512 x 512): Prima costs 64 tokens per 4 slices and drops a series over 5000 tokens (> 312 slices).
         k = 2 if shape[2] == min(shape) else int(np.argmin(shape))
         perm = [a for a in range(3) if a != k] + [k]
+        series, affine, note = fit_slices(data.transpose(perm), img.affine[:, perm + [3]])
         folder = os.path.join(study_dir, f"{n}_{name.replace(' ', '_')}")
-        write_dicom_series(data.transpose(perm), img.affine[:, perm + [3]], folder, name, n, scan.image_path,
-                           STUDY_DESCRIPTION, modality="CT" if scan.dataset == "ct_rate" else "MR")
-        written.append({"series": name, "file": path, "shape": shape, "slice_axis": k})
+        write_dicom_series(series, affine, folder, name, n, scan.image_path, STUDY_DESCRIPTION,
+                           modality="CT" if scan.dataset == "ct_rate" else "MR")
+        written.append({"series": name, "file": path, "shape": shape, "slice_axis": k, "slices_fitted": note})
     return written
 
 

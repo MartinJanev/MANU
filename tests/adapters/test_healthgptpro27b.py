@@ -2,6 +2,9 @@ import sys
 import types
 
 import numpy as np
+import pytest
+
+from common.runner import PredictionError
 
 from common.datasets import Scan
 from common.schema import full_prompt, slice_preface
@@ -137,10 +140,10 @@ def test_reopened_think_is_skipped(monkeypatch):
     assert values == {"diagnosis_name": "tumor", "modality": "MRI"}
 
 
-def test_unclosed_think_is_empty_with_problem(monkeypatch):
-    values, details, _ = _run(monkeypatch, 'Axial T1. A draft {"diagnosis_name": "tumor"}, but the')
-    assert values == {}
-    assert details["problems"] == ["truncated_think"]
+def test_unclosed_think_is_an_error_that_keeps_the_answer(monkeypatch):
+    with pytest.raises(PredictionError, match="no usable JSON") as e:
+        _run(monkeypatch, 'Axial T1. A draft {"diagnosis_name": "tumor"}, but the')
+    assert e.value.details["problems"] == ["truncated_think"] and "A draft" in e.value.details["raw"]
 
 
 def test_open_think_but_short_plain_json_is_parsed(monkeypatch):
@@ -150,10 +153,11 @@ def test_open_think_but_short_plain_json_is_parsed(monkeypatch):
     assert details["problems"] == [] and details["think_opened"] is True and details["n_tokens"] == 120
 
 
-def test_answer_without_json_is_empty_with_problem(monkeypatch):
-    values, details, _ = _run(monkeypatch, "Looked at it.\n</think>\n\nI cannot tell.")
-    assert values == {}
-    assert details["problems"] == ["no_json"]
+def test_answer_without_json_is_an_error_that_keeps_the_answer(monkeypatch):
+    # job 3046: "T1" alone for 99 brain scans
+    with pytest.raises(PredictionError, match="no usable JSON") as e:
+        _run(monkeypatch, "Looked at it.\n</think>\n\nI cannot tell.")
+    assert e.value.details["problems"] == ["no_json"] and "I cannot tell." in e.value.details["raw"]
 
 
 def test_prompt_without_think_parses_the_whole_answer(monkeypatch):
