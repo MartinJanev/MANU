@@ -1,4 +1,7 @@
 import numpy as np
+import pytest
+
+from common.runner import PredictionError
 
 from common.datasets import Scan
 from common.schema import full_prompt
@@ -44,7 +47,7 @@ def test_parses_fenced_json(monkeypatch):
     assert details["raw"] == FENCED
 
 
-def test_invalid_json_is_empty_with_problem(monkeypatch):
-    values, details, _ = _run(monkeypatch, "I cannot tell.")
-    assert values == {}
-    assert details["problems"]
+def test_invalid_json_is_an_error_that_keeps_the_answer(monkeypatch):
+    with pytest.raises(PredictionError, match="no usable JSON") as e:
+        _run(monkeypatch, "I cannot tell.")
+    assert e.value.details["problems"] and e.value.details["raw"] == "I cannot tell."

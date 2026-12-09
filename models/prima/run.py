@@ -4,8 +4,9 @@ Each scan becomes a DICOM study (common.dicom: one series per NIfTI, geometry ke
 end-to-end pipeline (end-to-end_inference_pipeline/pipeline.py, unchanged), step by step as its __main__ runs them:
 load_mri_study -> run_tokenizer_model -> run_prima_model. The VQ-VAE and the full model are loaded once with the
 pipeline's own loaders and handed to every per-scan Pipeline (its cleanup only drops the pipeline's references).
-Series: MS = T1 and FLAIR (two series, the patient's folder); IXI and MOLAB = one series (Prima was trained on
-studies with at least 2 series).
+Series: one per study for every dataset, the scan the runner gives: MS = T1, or FLAIR under --ms-flair, as for every
+other model (a second series only for MS would name the dataset). Prima was trained on studies with at least 2
+series.
 
 A diagnosis head returns logit - thresh, thresh being that head's best-accuracy cut-off, so >= 0 is Prima's own
 "present". Per head p = sigmoid(logit - thresh) (0.5 = Prima's cut-off); a group's probability is the largest p of
@@ -38,8 +39,8 @@ N_HEADS = 52
 # Neutral text, the same for every dataset (the other models get no metadata): no "GD" that would point at MOLAB,
 # no contrast wording in the study description (the repo's sample config says "MRI BRAIN WO AND W CONTRAST").
 STUDY_DESCRIPTION = "MRI BRAIN"
-SERIES = {"ixi": ["T1"], "molab": ["T1"], "ms": ["T1", "FLAIR"], "ct_rate": ["CT"]}
-MS_FILES = {"T1": "T1W.nii.gz", "FLAIR": "FLAIR.nii.gz"}
+SERIES = {"ixi": "T1", "molab": "T1", "ms": "T1", "ct_rate": "CT"}
+MS_FLAIR_FILE = "FLAIR.nii.gz"  # what the runner feeds for MS under --ms-flair
 
 # Diagnosis heads (names of Prima_training_and_evaluation/configs/jsons/prospective_eval.json) -> our groups
 GROUP_HEADS = {
@@ -65,11 +66,31 @@ def decide(head_values):
 
 
 def series_files(scan):
-    """(series description, NIfTI path) of the study: MS = T1 and FLAIR of the patient folder, else the scan."""
-    if scan.dataset == "ms":
-        folder = os.path.dirname(scan.files[0])
-        return [(name, os.path.join(folder, MS_FILES[name])) for name in SERIES["ms"]]
-    return [(SERIES[scan.dataset][0], scan.files[0])]
+    """(series description, NIfTI path) of the study: one series, the scan's own file (FLAIR under --ms-flair)."""
+    path = scan.files[0]
+    return [("FLAIR" if os.path.basename(path) == MS_FLAIR_FILE else SERIES[scan.dataset], path)]
+
+
+# Prima's tokenizer, after its 256x256 in-plane resample: 64 tokens per 4 slices, a series over 5000 tokens skipped
+MAX_SLICES = 312
+
+
+def fit_slices(data, affine):
+    """(data, affine, note) along axis 2, the slice axis, in a slice count Prima's tokenizer accepts. Over MAX_SLICES:
+    resampled linearly to MAX_SLICES, the first and last slice in place (Prima would skip the series). Exactly 256:
+    the last slice dropped (Prima finds no slice axis in a 256^3 volume and fails). Otherwise unchanged, note None.
+    Added after the paper runs (review A7), whose 8 such scans became error records."""
+    n = data.shape[2]
+    if n > MAX_SLICES:
+        from scipy import ndimage
+
+        out = ndimage.zoom(data, (1, 1, MAX_SLICES / n), order=1)[..., :MAX_SLICES]
+        affine = np.array(affine, dtype=np.float64)
+        affine[:3, 2] *= (n - 1) / (MAX_SLICES - 1)  # zoom keeps the end slices: the step grows to fit
+        return out, affine, f"resampled {n} -> {MAX_SLICES} slices"
+    if n == 256:
+        return data[..., :255], affine, "last of 256 slices dropped"
+    return data, affine, None
 
 
 def write_study(scan, volumes, study_dir):
@@ -89,10 +110,11 @@ def write_study(scan, volumes, study_dir):
         # 192 x 512 x 512): Prima costs 64 tokens per 4 slices and drops a series over 5000 tokens (> 312 slices).
         k = 2 if shape[2] == min(shape) else int(np.argmin(shape))
         perm = [a for a in range(3) if a != k] + [k]
+        series, affine, note = fit_slices(data.transpose(perm), img.affine[:, perm + [3]])
         folder = os.path.join(study_dir, f"{n}_{name.replace(' ', '_')}")
-        write_dicom_series(data.transpose(perm), img.affine[:, perm + [3]], folder, name, n, scan.image_path,
-                           STUDY_DESCRIPTION, modality="CT" if scan.dataset == "ct_rate" else "MR")
-        written.append({"series": name, "file": path, "shape": shape, "slice_axis": k})
+        write_dicom_series(series, affine, folder, name, n, scan.image_path, STUDY_DESCRIPTION,
+                           modality="CT" if scan.dataset == "ct_rate" else "MR")
+        written.append({"series": name, "file": path, "shape": shape, "slice_axis": k, "slices_fitted": note})
     return written
 
 

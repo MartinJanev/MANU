@@ -36,7 +36,9 @@ def _healthgpt(raw, dataset, details):
     # max_new_tokens: none was cut off, whether or not the template opened a <think> (it did in 2777)
     obj, problems = answer_values(raw, cut_off=False)
     details["problems"] = problems
-    return obj or {}
+    if obj is None:  # as the adapter does now: an error record that keeps the raw answer
+        raise PredictionError(f"no usable JSON in the answer ({', '.join(problems)})", details)
+    return obj
 
 
 def _medgemma(raw, dataset, details):

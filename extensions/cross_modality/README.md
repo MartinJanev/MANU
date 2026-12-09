@@ -124,3 +124,5 @@ the frozen paper tables.
 
 See [pilot results and figure guidance](PILOT_RESULTS.md) for a plot-ready
 aggregate and the boundaries between these runs and the paper figures.
+See [matched benchmark results](MATCHED_RESULTS.md) for the scored paper-split
+extensions that can be added to the main figures.

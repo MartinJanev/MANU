@@ -46,7 +46,7 @@ How to read it:
 | med-2e3 | 12.5 [8.8, 16.6] | 27.5 | 6.7 | 3.3 | 3.3 | 48.3 | calls brain MRI "CT" and "stroke" |
 | m3d-lamed-phi3 | 7.3 [4.4, 10.4] | 12.5 | 9.3 | 0 | 0 | 50.0 | calls brain MRI "CT" and "stroke" |
 | braingemma3d | 3.4 [1.6, 5.6] | 7.5 | 2.7 | 0 | 0 | 35.0 | "other abnormalities" for almost every scan |
-| prima | not run | | | | | | trained on studies with ≥ 2 series, IXI and MOLAB have one |
+| prima (reference, added after the freeze) | 30.7 [28.4, 32.4] | 0 | 92.0 | 0 | 13.3 | 35.0 | "tumor" for 92% of brain scans, "normal" for blanks; 8 scans too large for its tokenizer |
 
 Two things limit what any score can mean:
 - **FLAIR.** MS is the only dataset with FLAIR scans (IXI has none, MOLAB is T1 with contrast). A model that says

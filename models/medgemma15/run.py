@@ -23,7 +23,6 @@ from PIL import Image
 from common import runner
 from common.parse import extract_from_report, parse_json_answer
 from common.schema import full_prompt, normalize_values, slice_preface
-from evaluation.evaluate import norm_diag
 
 MAX_SLICE = 85
 CT_WINDOWS = [(-1024, 1024), (-135, 215), (0, 80)]  # the notebook's window_clips (R, G, B)
@@ -94,16 +93,13 @@ def build_messages(slice_uris, instruction, query_text):
 
 def answer_values(raw, dataset, details):
     """Raw schema values of one answer: its JSON, else the answer read as a report. Fills details (problems,
-    parsed_from, diagnosis_name_raw); raises PredictionError when nothing usable is left. Also used by
+    parsed_from); raises PredictionError when nothing usable is left. Also used by
     tools/reparse.py."""
     obj, problems = parse_json_answer(raw)
     details["problems"] = problems
     details["parsed_from"] = "json" if obj is not None else "report"
     if obj is None:
         obj = extract_from_report(raw, dataset)
-    if "diagnosis_name" in obj:  # "Normal" -> normal, "Brain tumor" -> tumor (evaluation's normaliser)
-        details["diagnosis_name_raw"] = obj["diagnosis_name"]
-        obj["diagnosis_name"] = norm_diag(obj["diagnosis_name"])
     if not any(v is not None for v in normalize_values(dataset, obj).values()):
         if details["parsed_from"] == "report":
             raise runner.PredictionError(

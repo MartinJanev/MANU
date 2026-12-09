@@ -1,0 +1,10 @@
+model,dataset,patients,normal,tumor,multiple_sclerosis,stroke,other_abnormalities,no_answer
+Hulu-Med7B,ixi,120,0,119,1,0,0,0
+Hulu-Med7B,molab,75,0,75,0,0,0,0
+Hulu-Med7B,ms,30,0,30,0,0,0,0
+Photon-S1,ixi,120,92,1,0,0,24,3
+Photon-S1,molab,75,74,1,0,0,0,0
+Photon-S1,ms,30,24,6,0,0,0,0
+ClinFusion-8B,ixi,120,115,4,0,0,0,1
+ClinFusion-8B,molab,75,13,49,0,0,0,13
+ClinFusion-8B,ms,30,4,19,0,0,0,7

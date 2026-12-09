@@ -112,7 +112,10 @@ class FlemingAdapter:
             obj, problems = None, ["truncated_think"]  # stopped inside the reasoning: any JSON there is not an answer
         else:
             obj, problems = parse_json_answer(raw)
-        return obj or {}, {"prompt": text, "raw": raw, "problems": problems, "slices": SLICES}
+        details = {"prompt": text, "raw": raw, "problems": problems, "slices": SLICES}
+        if obj is None:  # an error record that keeps the raw answer, as for Qwen3-VL
+            raise runner.PredictionError(f"no usable JSON in the answer ({', '.join(problems)})", details)
+        return obj, details
 
     def asker(self, scan, volumes):
         """One question per call, over the same volume (runner --task qna): the text of <answer>."""

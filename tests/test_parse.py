@@ -94,3 +94,9 @@ def test_extract_confidences_are_null(ds):
     for k in v:
         if k.endswith("_confidence") or k == "severity_score":
             assert v[k] is None
+
+
+def test_an_option_inside_another_word_is_no_echo():
+    # "tumorous", "abnormal" and "strokes" hold three options as substrings only: not an echo of the question
+    options = ["Normal", "Tumor", "Stroke", "Multiple sclerosis"]
+    assert parse_choice("Multiple sclerosis; no tumorous mass, nothing abnormal, no strokes.", options, "A") == 3

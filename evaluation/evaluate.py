@@ -41,12 +41,17 @@ def norm(v):
 
 
 def norm_diag(v):
+    """A free phrasing of the colleagues' March files -> a diagnosis (new runs are normalised by
+    common.schema.normalize_values when written). Whole words only ("abnormal" is not "normal"); a negated finding
+    ("no tumor") is no diagnosis."""
     s = norm(v)
     if s is None or s in DIAG_VOCAB:
         return s
-    for label, key in (("tumor", "tumo"), ("tumor", "metasta"), ("multiple sclerosis", "sclerosis"),
-                       ("stroke", "stroke"), ("normal", "normal")):
-        if key in s:
+    if re.search(r"\b(no|not|without)\b", s):
+        return None
+    for label, pattern in (("tumor", r"\btumou?rs?\b"), ("tumor", r"\bmetasta"), ("multiple sclerosis", r"\bsclerosis\b"),
+                           ("stroke", r"\bstrokes?\b"), ("normal", r"\bnormal\b")):
+        if re.search(pattern, s):
             return label
     return None  # надвор од речникот -> null
 
@@ -388,6 +393,9 @@ def selftest():
     assert class_metrics(t, t) == {"acc": 1.0, "bal_acc": 1.0, "macro_f1": 1.0}
     assert norm_diag("Brain tumor") == "tumor" and norm_diag("Normal") == "normal" and norm_diag("Brain") is None
     assert norm_diag("multiple_sclerosis") == "multiple sclerosis"
+    # whole words, and a negated finding is no diagnosis (review A5)
+    assert norm_diag("other abnormality") is None and norm_diag("abnormal findings") is None
+    assert norm_diag("no tumor") is None and norm_diag("Normal brain") == "normal"
     assert norm_ms("SMRR") == "SMRR" and norm_ms("secondary progressive") == "SMSP" and norm_ms("null") is None
     assert norm_origin("overy") == "ovary" and norm_origin("lung-NSCLC") == "lung-nsclc"
     assert describe(Path("medgemma_15_predznaenje_brain_metastases_processed.jsonl")) == ("medgemma-1.5 +prior", "molab")

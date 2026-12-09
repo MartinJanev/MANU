@@ -107,8 +107,11 @@ class HealthGPTProAdapter:
         text = slice_preface() + full_prompt(scan.dataset, scan.prior)
         raw, opened, n_tokens = self._generate(frames, text, MAX_NEW_TOKENS)
         obj, problems = answer_values(raw, cut_off=opened and n_tokens >= MAX_NEW_TOKENS)
-        return obj or {}, {"prompt": text, "raw": raw, "problems": problems, "slices": slices, "think_opened": opened,
-                           "n_tokens": n_tokens}
+        details = {"prompt": text, "raw": raw, "problems": problems, "slices": slices, "think_opened": opened,
+                   "n_tokens": n_tokens}
+        if obj is None:  # an error record that keeps the raw answer, as for Qwen3-VL
+            raise runner.PredictionError(f"no usable JSON in the answer ({', '.join(problems)})", details)
+        return obj, details
 
     def asker(self, scan, volumes):
         """One question per call, over the same frames (runner --task qna)."""

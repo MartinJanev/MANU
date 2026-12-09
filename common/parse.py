@@ -113,9 +113,9 @@ def parse_choice(text, options, style):
             if named:
                 marked = named[0]
                 break
-    if all(o.lower() in low for o in options) and marked is None:
-        return None
     hits = [i for i, o in enumerate(options) if re.search(rf"(?<!\w){re.escape(o.lower())}(?!\w)", low)]
+    if len(hits) == len(options) and marked is None:  # every option named as a word: an echo of the question
+        return None
     # "T1-weighted with contrast" also holds "T1-weighted": the longer option is the answer
     hits = [i for i in hits if not any(i != j and options[i].lower() in options[j].lower() for j in hits)]
     index = None

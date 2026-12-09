@@ -24,7 +24,7 @@ def test_bank_shape():
         flat.extend(entry if isinstance(entry, list) else [entry])
     assert flat and all(isinstance(q, Question) for q in flat)
     assert all(len(q.options) == 4 and len(q.values) == 4 for q in flat)
-    assert BANK["severity_score"].values == (0.0, 0.25, 0.5, 0.75)
+    assert BANK["severity_score"].values == (0.0, 1 / 3, 2 / 3, 1.0)  # evenly spaced, Severe = 1 (review A9)
     assert BANK["diagnosis_detailed"][0].values[2] == "carcinoma"
     assert len(BANK["diagnosis_detailed"]) == 3 and len(BANK["primary_origin"]) == 4
 
@@ -141,3 +141,10 @@ def test_origin_lung_asks_lung_type():
 def test_origin_confidence_none_without_probabilities():
     values, _ = interrogate("molab", lambda p: ("A.", None), "A")
     assert values["origin_confidence"] is None
+
+
+def test_only_a_real_diagnosis_is_stored_as_unknown():
+    # "Unknown primary" (cancer of unknown primary) is a diagnosis; "Other", "Cannot be determined", "Unknown" and
+    # "Not lung" are abstentions, stored as null (review A9)
+    assert BANK["primary_origin"][-1].values == ("bone-sarcoma", "unknown", None, None)
+    assert BANK["lung_type"].values == ("lung-NSCLC", "lung-SCLC", None, None)
