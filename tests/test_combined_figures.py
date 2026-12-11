@@ -16,7 +16,8 @@ def runs(tmp_path, monkeypatch):
     full = {d: [stats.Row("example", {"diagnosis_name": stats.TRUTH_DIAG[d]}, {}, None)]
             for d in stats.BRAIN}
     sources = {(original, key): full for key in stats.MODELS}
-    sources[(extension, "ext-hulu")] = full
+    sources[(extension, "ext-hulu")] = {**full, "ct_rate": [stats.Row("example", None, {}, None)]}
+    sources[(extension, "ext-hulu-flair")] = {"ms": full["ms"]}
     splits = figures.load_splits(figures.REPO / "splits.json")
     (extension / "ext-hulu").mkdir()
     (extension / "ext-hulu/paper_coverage.json").write_text(json.dumps({
@@ -47,7 +48,7 @@ def test_combined_figures_uses_existing_scoring_and_restores_roster(runs, monkey
 def test_combined_figures_rejects_incomplete_paper_run(runs):
     sources, original, extension, out, _ = runs
     sources[(extension, "ext-hulu")] = {"ixi": []}
-    with pytest.raises(ValueError, match="Extension brain cohorts incomplete"):
+    with pytest.raises(ValueError, match="Extension records incomplete"):
         figures.render(original, extension, out, ["ext-hulu"])
     assert not out.exists()
 
@@ -58,12 +59,20 @@ def test_combined_figures_rejects_report_only(runs):
         figures.render(original, extension, out, ["ext-neurovfm"])
 
 
-def test_combined_figures_rejects_technical_failure_in_complete_run(runs):
-    _, original, extension, out, _ = runs
+def test_combined_figures_retains_execution_errors_and_marks_dev_failure(runs, monkeypatch):
+    sources, original, extension, out, _ = runs
     path = extension / "ext-hulu/paper_coverage.json"
     receipt = json.loads(path.read_text())
-    receipt["ms-flair"]["execution_errors"] = 1
+    receipt["ixi"]["execution_errors"] = 1
+    receipt["dev_validation"] = {"status": "not_validated"}
     path.write_text(json.dumps(receipt))
-    with pytest.raises(ValueError, match="technically failed condition"):
-        figures.render(original, extension, out, ["ext-hulu"])
-    assert not out.exists()
+    sources[(extension, "ext-hulu")]["ixi"] = [figures.stats.Row("example", None, {}, "error")]
+
+    def inspect(root, target, splits):
+        label, run = next((label, run) for _, items in figures.stats.figure_rows(root, splits)
+                          for key, label, run in items if key == "ext-hulu")
+        assert label == "Hulu-Med7B (extension, dev not validated)"
+        assert figures.stats.diagnosis(run)["recall"]["ixi"] == 0
+
+    monkeypatch.setattr(figures.stats, "write_figures", inspect)
+    figures.render(original, extension, out, ["ext-hulu"])

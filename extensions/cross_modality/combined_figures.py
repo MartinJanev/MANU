@@ -45,12 +45,12 @@ def render(original, extension, out, models):
         for key in (*stats.BRAIN, "ct_rate", "ms-flair"):
             dataset = key.removesuffix("-flair")
             record = receipt.get(key, {})
-            if (record.get("patients") != len(splits["paper"][dataset])
-                    or record.get("controls") != 1 or record.get("execution_errors") != 0):
-                raise ValueError(f"Incomplete or technically failed condition: {name}/{key}")
+            if record.get("patients") != len(splits["paper"][dataset]) or record.get("controls") != 1:
+                raise ValueError(f"Incomplete condition: {name}/{key}")
         run = load_run(extension, name, splits)
-        if not stats.complete(run):
-            raise ValueError(f"Extension brain cohorts incomplete: {name}")
+        flair = load_run(extension, f"{name}-flair", splits)
+        if not stats.complete(run) or "ct_rate" not in run or "ms" not in flair:
+            raise ValueError(f"Extension records incomplete: {name}")
         loaded[name] = run
         group, label = LABELS[name]
         qualifier = "extension, dev not validated" if validation != "passed" else "extension"
