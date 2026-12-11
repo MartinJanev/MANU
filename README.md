@@ -21,6 +21,10 @@ From the `paper` split: 285 patients, one scan each (IXI 120, MOLAB 75, MS 30, C
 MS patients. All 36 runs finished between 23 and 29 Nov 2026 and cover every patient. The rules were fixed before
 the runs in [`evaluation/PROTOCOL.md`](evaluation/PROTOCOL.md), and `evaluation/stats.py` writes every table and figure.
 
+Seven additional checkpoints are available in the separate
+[cross-modality development extension](extensions/cross_modality/README.md).
+They are not part of the frozen paper runs.
+
 How to read it:
 - **bal.acc** (balanced accuracy) across IXI, MOLAB and MS T1, with its 95% interval. Guessing gives 33.3%.
 - The four middle columns are the share of patients given the right diagnosis in each dataset.
