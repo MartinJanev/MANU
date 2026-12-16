@@ -1,0 +1,10 @@
+job_id,model,track,experiment,cases,generated_calls,reports,token_capped_reports,target_questions,letter_only_answers
+3561,M3D-LaMed Phi-3,chest_ct,matched_ct_panel,4,12,4,0,8,0
+3563,ClinFusion-8B,chest_ct,remaining_ct_cases,3,9,3,2,6,6
+3568,SGMRI-Qwen8B,chest_ct,transfer,4,12,4,0,8,0
+3569,Hulu-Med7B,chest_ct,transfer,4,12,4,0,8,8
+3570,NV-Reason-CT,brain_mri,transfer,3,6,3,1,3,0
+3571,Photon-S1,brain_mri,transfer,3,6,3,0,3,3
+3572,RadSight-4B,brain_mri,transfer,3,6,3,0,3,3
+3573,ClinFusion-8B,brain_mri,transfer,3,6,3,0,3,3
+3574,NeuroVFM,chest_ct,native_report_extension,4,4,4,0,,

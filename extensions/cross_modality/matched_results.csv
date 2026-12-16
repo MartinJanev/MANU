@@ -1,0 +1,4 @@
+model,job_id,condition,dev_validation,ixi_n,molab_n,ms_t1_n,ms_flair_n,chest_ct_n,blank_controls,brain_balanced_accuracy_pct,brain_ci_low_pct,brain_ci_high_pct,ixi_recall_pct,molab_recall_pct,ms_t1_recall_pct,ms_flair_recall_pct,chest_ct_balanced_accuracy_pct,chest_ct_sensitivity_pct,chest_ct_specificity_pct,parse_errors,execution_errors
+Hulu-Med7B,4117,full_json,passed,120,75,30,30,60,5,33.33,33.33,33.33,0.00,100.00,0.00,93.33,50.00,100.00,0.00,0,0
+Photon-S1,4120,full_json,passed,120,75,30,30,60,5,26.00,23.33,28.61,76.67,1.33,0.00,0.00,31.67,3.33,60.00,0,0
+ClinFusion-8B,4223,full_json,passed,120,75,30,30,60,5,53.72,49.78,57.39,95.83,65.33,0.00,13.33,56.67,13.33,100.00,2,0

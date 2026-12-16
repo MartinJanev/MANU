@@ -128,12 +128,16 @@ def test_tables_show_tbd_until_a_run_is_complete_then_the_number(tmp_path):
     results, out = tmp_path / "results", tmp_path / "tables"
     results.mkdir()
     stats.write_tables(results, out, SPLITS)
-    table = (out / "results_diagnosis.tex").read_text()
-    assert "\\TBD" in table and "MedGemma 1.5" in table and "Constant answer" in table
+    table = (out / "results_main.tex").read_text()
+    assert "MedGemma 1.5" not in table and "Constant answer" in table  # a model never run has no row
+    write(results, "medgemma-1.5-4b", perfect, drop=1)  # a run still going: its row shows TBD
+    stats.write_tables(results, out, SPLITS)
+    (row,) = [line for line in (out / "results_main.tex").read_text().splitlines() if line.startswith("MedGemma")]
+    assert "\\TBD" in row
     write(results, "medgemma-1.5-4b", perfect)
     write(results, "medgemma-1.5-4b-flair", perfect, datasets=("ms",))
     stats.write_tables(results, out, SPLITS)
-    (row,) = [line for line in (out / "results_diagnosis.tex").read_text().splitlines() if line.startswith("MedGemma")]
+    (row,) = [line for line in (out / "results_main.tex").read_text().splitlines() if line.startswith("MedGemma")]
     assert "\\TBD" not in row and "100.0" in row
 
 
@@ -151,18 +155,17 @@ def test_a_model_that_failed_validation_is_marked_and_left_out_of_the_comparison
     for name in ("radfm-qna", "medgemma-1.5-4b", "hlip"):
         write(results, name, perfect)
     stats.write_tables(results, out, SPLITS)
-    diagnosis = (out / "results_diagnosis.tex").read_text()
-    assert "RadFM$^\\dagger$" in diagnosis and "could not be validated" in diagnosis
-    pairs = (out / "results_pairs.tex").read_text()
-    assert "RadFM" not in pairs and "MedGemma 1.5" in pairs
+    main = (out / "results_main.tex").read_text()
+    assert "RadFM$^\\dagger$" in main and "could not be validated" in main
+    names, by_pair = stats.pairwise(lambda name: stats.load_run(results, name, SPLITS))
+    assert "radfm-qna" not in names and ("medgemma-1.5-4b", "hlip") in by_pair
 
 
 def test_every_table_is_written(tmp_path):
     stats.write_tables(tmp_path, tmp_path / "t", SPLITS)
     assert {p.name for p in (tmp_path / "t").glob("results_*.tex")} == {
         "results_main.tex", "results_strategies.tex",  # the paper's two results tables
-        "results_diagnosis.tex", "results_confusion.tex", "results_chest.tex", "results_descriptive.tex",
-        "results_fine.tex", "results_failures.tex", "results_pairs.tex"}  # its appendix
+        "results_metrics.tex", "results_other.tex", "results_fine.tex"}  # its appendix
 
 
 def test_main_table_names_each_models_most_frequent_answer(tmp_path):
@@ -172,7 +175,7 @@ def test_main_table_names_each_models_most_frequent_answer(tmp_path):
     stats.write_tables(results, out, SPLITS)
     rows = {line.split(" & ")[0]: line for line in (out / "results_main.tex").read_text().splitlines() if " & " in line}
     assert rows["Qwen3-VL"].endswith("& normal 100.0 \\\\")
-    assert "& 33.3 [" in rows["Qwen3-VL"] and "\\TBD" in rows["Lingshu"]
+    assert "& 33.3 [" in rows["Qwen3-VL"] and "Lingshu" not in rows  # never run: no row
     assert rows["Constant answer"].split(" & ")[4] == "33.3"
 
 
@@ -194,17 +197,17 @@ def test_figures_are_written(tmp_path):
     for name in ("qwen3-vl-8b", "radfm-qna", "hlip"):
         write(results, name, perfect if name == "hlip" else always_normal)
     stats.write_figures(results, tmp_path / "f", SPLITS)
-    assert sorted(p.name for p in (tmp_path / "f").iterdir()) == ["answers.pdf", "balanced_accuracy.pdf"]
+    assert sorted(p.name for p in (tmp_path / "f").iterdir()) == ["answers.pdf", "balanced_accuracy.pdf", "pairs.pdf"]
     groups = stats.figure_rows(results, SPLITS)
     assert [title for title, _ in groups] == list(stats.GROUP_NAMES)  # incomplete runs left out, groups kept
     assert [label for _, label, _ in groups[0][1]] == ["RadFM\u2020"]
 
 
-def test_a_model_added_after_the_freeze_is_marked_and_left_out_of_the_comparisons(tmp_path):
+def test_prima_is_scored_and_compared_like_every_model(tmp_path):
     results, out = tmp_path / "results", tmp_path / "tables"
     for name in ("prima", "medgemma-1.5-4b", "hlip"):
         write(results, name, perfect)
     stats.write_tables(results, out, SPLITS)
-    assert "Prima (reference)$^\\ddagger$" in (out / "results_main.tex").read_text()
-    pairs = (out / "results_pairs.tex").read_text()
-    assert "Prima" not in pairs and "over all 55 pairs" in pairs  # the pre-registered family is unchanged
+    assert "Prima (reference) &" in (out / "results_main.tex").read_text()  # no marker
+    names, by_pair = stats.pairwise(lambda name: stats.load_run(results, name, SPLITS))
+    assert "prima" in names and ("hlip", "prima") in by_pair

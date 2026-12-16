@@ -1,0 +1,5 @@
+series,type,patients,questions,positive_targets,agreements,valid_target_answers,reports,token_capped_reports
+NV-Reason-CT,model,4,8,1,8,8,4,0
+Photon-S1,model,4,8,1,8,8,4,2
+RadSight-4B,model,4,8,1,7,8,4,0
+Always absent,baseline,4,8,1,7,,,
