@@ -23,7 +23,9 @@ the runs in [`evaluation/PROTOCOL.md`](evaluation/PROTOCOL.md), and `evaluation/
 
 Seven additional checkpoints are available in the separate
 [cross-modality development extension](extensions/cross_modality/README.md).
-They are not part of the frozen paper runs.
+The [matched report](extensions/cross_modality/MATCHED_RESULTS.md) covers ClinFusion-8B, Hulu-Med7B
+and Photon-S1 separately from the frozen results below. RadSight-4B, SGMRI-Qwen8B and NV-Reason-CT
+are pending validation and excluded from scores and rankings.
 
 How to read it:
 - **bal.acc** (balanced accuracy) across IXI, MOLAB and MS T1, with its 95% interval. Guessing gives 33.3%.

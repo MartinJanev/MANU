@@ -45,6 +45,8 @@ ANSWER_NAMES = {"normal": "normal", "tumor": "tumor", "multiple sclerosis": "MS"
                 "other abnormalities": "other", None: "no answer"}
 
 Row = collections.namedtuple("Row", "patient pred meta error")
+# Post-freeze runs are descriptive only. Keep them out of MODELS and the paired tests.
+Extension = collections.namedtuple("Extension", "family label run flair blank")
 
 
 def load_run(results, name, splits, split="paper"):
@@ -226,10 +228,12 @@ def acquisition_baseline(results):
     return float(found.group(1)) / 100 if found else None
 
 
-def write_tables(results, out, splits):
+def write_tables(results, out, splits, extensions=None):
     results, out = Path(results), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    cache = {}
+    extensions = extensions or {}
+    cache = {key: ext.run for key, ext in extensions.items()}
+    cache.update({f"{key}-flair": ext.flair for key, ext in extensions.items()})
 
     def run(name):
         if name not in cache:
@@ -247,6 +251,13 @@ def write_tables(results, out, splits):
         progress shows TBD."""
         return globals()["grouped"](make_row, tuple({k: v for k, v in g.items() if k in run_dirs} for g in groups))
 
+    def descriptive_rows(make_row):
+        rows = grouped(make_row)
+        if extensions:
+            rows.append(None)
+            rows.extend(make_row(key, f"{ext.label} (ext.)") for key, ext in extensions.items())
+        return rows
+
     def main_row(key, shown):
         r, flair = run(key), run(f"{key}-flair")
         recalls = [num(float(correct(r[d], d).mean()) if d in r else None) for d in BRAIN]
@@ -260,7 +271,7 @@ def write_tables(results, out, splits):
         return [shown, *recalls, bal, num(float(correct(flair["ms"], "ms").mean()) if "ms" in flair else None),
                 num(chest(r)["bal_acc"]) if "ct_rate" in r else TBD, top]
 
-    rows = grouped(main_row)
+    rows = descriptive_rows(main_row)
     rows += [None, ["Constant answer", "--", "--", "--", num(1 / 3), "--", num(0.5), "--"],
              ["Acquisition only", "--", "--", "--", num(acquisition_baseline(results)), "--", "--", "--"]]
     save("main", latex(
@@ -295,7 +306,7 @@ def write_tables(results, out, splits):
         "classifiers fill only the diagnosis; BrainGemma3D's prompt names FLAIR.",
         "tab:other", "@{}lrrrrrrrr@{}",
         ["Model", "Sens.", "Spec.", "Modality", "Plane", "Seq.\\ IXI", "Seq.\\ MOLAB", "Seq.\\ MS", "Seq.\\ FLAIR"],
-        grouped(other_row), "scriptsize", colsep="4pt"))
+        descriptive_rows(other_row), "scriptsize", colsep="4pt"))
 
     baselines = {}
 
@@ -355,9 +366,10 @@ def write_tables(results, out, splits):
         d, rows_brain = diagnosis(r), [x for dataset in BRAIN for x in r[dataset]]
         kinds = collections.Counter(outcome(x.pred, x.error) for x in rows_brain)
         stable = num(position_agreement(results, key)) if key in QNA_NATIVE else "--"
+        blank = extensions[key].blank if key in extensions else blank_answers(results, key)
         return [shown, num(d["accuracy"]), num(d["macro_f1"]), num(d["weighted_f1"]),
                 num(kinds["unparseable"] / len(rows_brain)), num(kinds["abstained"] / len(rows_brain)), stable,
-                blank_answers(results, key) or TBD]
+                blank or TBD]
 
     save("metrics", latex(
         "Further diagnosis metrics and failure modes on the brain datasets (\\%): accuracy, macro-F1 and weighted F1 "
@@ -366,7 +378,7 @@ def write_tables(results, out, splits):
         "T tumor, MS multiple sclerosis, S stroke, O other, -- none). " + DAGGER_NOTE,
         "tab:metrics", "@{}lrrrrrrc@{}",
         ["Model", "Acc.", "M-F1", "W-F1", "Unparseable", "Abstained", "Order-stable", "Blank"],
-        grouped(metrics_row), "scriptsize"))
+        descriptive_rows(metrics_row), "scriptsize"))
 
 
 def pairwise(run):
@@ -393,20 +405,23 @@ DIVERGING = ("#1757ac", "#efefef", "#ec4647")
 SEQUENTIAL = ("#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e")
 
 
-def figure_rows(results, splits):
+def figure_rows(results, splits, extensions=None):
     """(group name, [(key, label, run)]) for the complete runs, each group sorted by balanced accuracy."""
     groups = []
-    for title, group in zip(GROUP_NAMES, (MODELS_3D, MODELS_SLICES, MODELS_REFERENCE)):
+    for title, family, group in zip(GROUP_NAMES, ("3d", "slices", "reference"),
+                                    (MODELS_3D, MODELS_SLICES, MODELS_REFERENCE)):
         runs = [(key, shown + ("\u2020" if key in NOT_VALIDATED else ""),
                  load_run(results, key, splits))
                 for key, shown in group.items()]
+        runs.extend((key, f"{ext.label} (extension)", ext.run)
+                    for key, ext in (extensions or {}).items() if ext.family == family)
         runs = sorted((x for x in runs if complete(x[2])), key=lambda x: -diagnosis(x[2])["bal_acc"])
         if runs:
             groups.append((title, runs))
     return groups
 
 
-def write_figures(results, out, splits):
+def write_figures(results, out, splits, extensions=None):
     """Figure 1, balanced_accuracy.pdf: every model with its 95% interval against the two baselines.
     Figure 3, answers.pdf: what each model answers on each brain dataset, as a heatmap of shares.
     pairs.pdf: the pairwise tests of the protocol as a heatmap (appendix)."""
@@ -417,7 +432,7 @@ def write_figures(results, out, splits):
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    groups = figure_rows(results, splits)
+    groups = figure_rows(results, splits, extensions)
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": MUTED, "axes.labelcolor": INK, "xtick.color": MUTED,
                          "ytick.color": INK, "pdf.fonttype": 42})
     labels, y, ticks, headers, pos = [], [], [], [], 0.0

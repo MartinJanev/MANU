@@ -93,20 +93,25 @@ The launcher records dev execution problems, lack of a usable diagnosis,
 and lack of a populated real/blank field difference as validation findings,
 without suppressing paper predictions. Model-load failures and missing
 records still make a run incomplete. Unparseable paper answers count as
-wrong under the original scoring rules. Figures label dev-unvalidated
-models explicitly and reject paper runs with technical errors. Check any
-applicable author example separately. Run in a fresh result root per model and bring
-the resulting `ext-<model>` directories together for plotting.
+wrong under the original scoring rules. Runs without validated results remain pending.
+Check any applicable author example separately. Run in a fresh result root
+per model and bring the resulting `ext-<model>` directories together.
 
-When validated paper-split records are available, render separate copies of
-the two main brain figures with the unmodified paper scorer:
+To reproduce the combined report from the 9 December handoff, run from
+the repository root with NumPy, SciPy, nibabel, Pillow and Matplotlib installed.
+Choose new output directories on each run. Omit `--tables` for figures only.
 
 ```bash
 python -m extensions.cross_modality.combined_figures \
-  --original /local/original-results --extension /local/extension-results \
-  --out /local/combined-figures ext-hulu
+  --original results --extension results/MANU-matched-results-2026-12-09/results \
+  --out paper/matched/figures --tables paper/matched/tables \
+  ext-clinfusion ext-hulu ext-photon
 ```
 
-The command checks for complete original and extension cohorts, requires the
-original acquisition baseline, and labels the added models as extensions.
-It does not update paper tables, pairwise tests, or overwrite existing figures.
+The command checks the original brain cohorts and acquisition baseline,
+rechecks saved dev predictions and blank controls, and verifies paper
+coverage against each receipt. Hulu and Photon predate the validation
+status field, so their saved dev records establish the result. New models
+also require an explicit passing status. A pending selection stops generation
+before any output is written. The [matched summary](MATCHED_RESULTS.md)
+lists the eligible models and the analyses that include them.
