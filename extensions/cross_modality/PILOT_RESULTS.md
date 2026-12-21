@@ -97,21 +97,6 @@ wrong under the original scoring rules. Runs without validated results remain pe
 Check any applicable author example separately. Run in a fresh result root
 per model and bring the resulting `ext-<model>` directories together.
 
-To reproduce the combined report from the 9 December handoff, run from
-the repository root with NumPy, SciPy, nibabel, Pillow and Matplotlib installed.
-Choose new output directories on each run. Omit `--tables` for figures only.
-
-```bash
-python -m extensions.cross_modality.combined_figures \
-  --original results --extension results/MANU-matched-results-2026-12-09/results \
-  --out paper/matched/figures --tables paper/matched/tables \
-  ext-clinfusion ext-hulu ext-photon
-```
-
-The command checks the original brain cohorts and acquisition baseline,
-rechecks saved dev predictions and blank controls, and verifies paper
-coverage against each receipt. Hulu and Photon predate the validation
-status field, so their saved dev records establish the result. New models
-also require an explicit passing status. A pending selection stops generation
-before any output is written. The [matched summary](MATCHED_RESULTS.md)
-lists the eligible models and the analyses that include them.
+The colleagues' runs live in `results/colleague results/results/` and `evaluation/stats.py` reads them like any
+other model: run `python3 -I evaluation/stats.py`. The former `combined_figures` command is gone. The
+[matched summary](MATCHED_RESULTS.md) lists the models.

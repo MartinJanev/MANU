@@ -27,17 +27,29 @@ from evaluation.evaluate import TRUTH_DIAG, _read_jsonl, _run_files, class_metri
 BRAIN = ("ixi", "molab", "ms")
 SEED, N_RESAMPLES = 0, 10000
 # results/<name> -> the paper's name, in the order of the tables
+# The colleague models (runs in results/colleague results/results/, found by model_dir) are paper models like the rest.
 MODELS_3D = {"radfm-qna": "RadFM", "m3d-lamed-phi3": "M3D-LaMed-Phi-3", "m3d-lamed-llama2": "M3D-LaMed-Llama-2",
-             "braingemma3d": "BrainGemma3D", "med-2e3": "Med-2E3"}
-MODELS_SLICES = {"medgemma-1.5-4b": "MedGemma 1.5", "healthgpt-pro-27b": "HealthGPT-Pro", "lingshu-7b": "Lingshu",
-                 "qoq-med-vl-7b": "QoQ-Med-VL", "fleming-vl-8b": "Fleming-VL", "qwen3-vl-8b": "Qwen3-VL"}
+             "braingemma3d": "BrainGemma3D", "med-2e3": "Med-2E3", "photon-s1": "Photon-S1",
+             "clinfusion-8b": "ClinFusion-8B", "radsight-4b": "RadSight-4B", "nv-reason-ct": "NV-Reason-CT"}
+MODELS_SLICES_OWN = {"medgemma-1.5-4b": "MedGemma 1.5", "healthgpt-pro-27b": "HealthGPT-Pro", "lingshu-7b": "Lingshu",
+                     "qoq-med-vl-7b": "QoQ-Med-VL", "fleming-vl-8b": "Fleming-VL", "qwen3-vl-8b": "Qwen3-VL"}
+MODELS_SLICES = {**MODELS_SLICES_OWN, "hulu-med-7b": "Hulu-Med7B", "sgmri-qwen8b": "SGMRI-Qwen8B"}
 MODELS_REFERENCE = {"hlip": "HLIP (reference)", "prima": "Prima (reference)"}
 MODELS = {**MODELS_3D, **MODELS_SLICES, **MODELS_REFERENCE}
+# No paper run yet: listed with \TBD cells (NV-Reason-CT failed its dev check; its colleague is rerunning it).
+PENDING = {"nv-reason-ct"}
+COLLEAGUE = "colleague results/results"
 # Failed the validation gate of PROTOCOL.md on dev (decided 2026-11-23, before any run on the split paper): shown
 # with a dagger, left out of the pairwise comparisons.
 NOT_VALIDATED = {"radfm-qna"}
 DAGGER_NOTE = ("$^\\dagger$ Ran, but could not be validated: on its authors' own example it gives the same answer to "
                "the image and to a blank input.")
+# Why three colleague models score as they do (read from the metrics table, so no number is typed here)
+COLLEAGUE_NOTE = (
+    "SGMRI-Qwen8B answered short yes/no questions instead of the full-JSON prompt; contradictory answers leave "
+    "the record empty and count as wrong, so its score follows its share of empty records (Table~\\ref{tab:metrics}, "
+    "Unparseable: an empty record is not told apart from a failed parse). RadSight-4B: when its output was cut off inside the JSON, only the complete "
+    "diagnosis before the break was kept; its other fields are empty. NV-Reason-CT: run pending.")
 QNA_NATIVE = ("radfm-qna", "m3d-lamed-phi3", "m3d-lamed-llama2", "med-2e3")
 TBD = "\\TBD"
 # diagnosis -> its short name in the tables and figures (None: unparseable or no diagnosis)
@@ -45,13 +57,19 @@ ANSWER_NAMES = {"normal": "normal", "tumor": "tumor", "multiple sclerosis": "MS"
                 "other abnormalities": "other", None: "no answer"}
 
 Row = collections.namedtuple("Row", "patient pred meta error")
-# Post-freeze runs are descriptive only. Keep them out of MODELS and the paired tests.
-Extension = collections.namedtuple("Extension", "family label run flair blank")
+
+
+def model_dir(results, name):
+    """results/<name>, or results/colleague results/results/<name> for a colleague's run."""
+    for base in (Path(results), Path(results) / COLLEAGUE):
+        if (base / name).is_dir():
+            return base / name
+    return Path(results) / name
 
 
 def load_run(results, name, splits, split="paper"):
     """dataset -> rows sorted by patient, only for the datasets that are complete."""
-    folder, run = Path(results) / name / split, {}
+    folder, run = model_dir(results, name) / split, {}
     if not folder.is_dir():
         return run
     for dataset, path in _run_files(folder).items():
@@ -167,7 +185,7 @@ def field_accuracy(rows, key, expected):
 
 def position_agreement(results, name):
     """Share of scans whose diagnosis is the same in both option orders."""
-    folder, agree = Path(results) / name / "paper", []
+    folder, agree = model_dir(results, name) / "paper", []
     for dataset, path in _run_files(folder, "_details.jsonl").items() if folder.is_dir() else ():
         if dataset not in BRAIN:
             continue
@@ -179,7 +197,7 @@ def position_agreement(results, name):
 
 
 def blank_answers(results, name):
-    folder, shown = Path(results) / name / "paper", []
+    folder, shown = model_dir(results, name) / "paper", []
     files = _run_files(folder, "_controls.jsonl") if folder.is_dir() else {}
     short = {"normal": "N", "tumor": "T", "multiple sclerosis": "MS", "stroke": "S", "other abnormalities": "O"}
     for d in BRAIN:
@@ -228,12 +246,10 @@ def acquisition_baseline(results):
     return float(found.group(1)) / 100 if found else None
 
 
-def write_tables(results, out, splits, extensions=None):
+def write_tables(results, out, splits):
     results, out = Path(results), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    extensions = extensions or {}
-    cache = {key: ext.run for key, ext in extensions.items()}
-    cache.update({f"{key}-flair": ext.flair for key, ext in extensions.items()})
+    cache = {}
 
     def run(name):
         if name not in cache:
@@ -244,19 +260,12 @@ def write_tables(results, out, splits, extensions=None):
         (out / f"results_{name}.tex").write_text(text, encoding="utf-8")
 
     n = {d: len(splits["paper"][d]) for d in splits["paper"]}
-    run_dirs = {name for name in MODELS if (results / name / "paper").is_dir()}
+    run_dirs = PENDING | {name for name in MODELS if (model_dir(results, name) / "paper").is_dir()}
 
     def grouped(make_row, groups=(MODELS_3D, MODELS_SLICES, MODELS_REFERENCE)):
         """The module's grouped(), without the models never run (no results/<model>/paper): only a run in
         progress shows TBD."""
         return globals()["grouped"](make_row, tuple({k: v for k, v in g.items() if k in run_dirs} for g in groups))
-
-    def descriptive_rows(make_row):
-        rows = grouped(make_row)
-        if extensions:
-            rows.append(None)
-            rows.extend(make_row(key, f"{ext.label} (ext.)") for key, ext in extensions.items())
-        return rows
 
     def main_row(key, shown):
         r, flair = run(key), run(f"{key}-flair")
@@ -271,7 +280,7 @@ def write_tables(results, out, splits, extensions=None):
         return [shown, *recalls, bal, num(float(correct(flair["ms"], "ms").mean()) if "ms" in flair else None),
                 num(chest(r)["bal_acc"]) if "ct_rate" in r else TBD, top]
 
-    rows = descriptive_rows(main_row)
+    rows = grouped(main_row)
     rows += [None, ["Constant answer", "--", "--", "--", num(1 / 3), "--", num(0.5), "--"],
              ["Acquisition only", "--", "--", "--", num(acquisition_baseline(results)), "--", "--", "--"]]
     save("main", latex(
@@ -280,7 +289,7 @@ def write_tables(results, out, splits, extensions=None):
         "recall on MS FLAIR only, as no other dataset is FLAIR. Chest CT: balanced accuracy of normal versus abnormal "
         f"(CT-RATE, $n={n['ct_rate']}$). Top answer: the diagnosis a model gives most often on the brain "
         "datasets, with its share. An unparseable answer counts as wrong. Acquisition only: a classifier that sees "
-        "voxel spacing, volume shape and intensity percentiles, but no anatomy. " + DAGGER_NOTE,
+        "voxel spacing, volume shape and intensity percentiles, but no anatomy. " + DAGGER_NOTE + " " + COLLEAGUE_NOTE,
         "tab:main", "@{}lrrrcrrl@{}",
         ["Model", "IXI", "MOLAB", "MS", "Bal.\\ acc.\\ [95\\% CI]", "FLAIR", "Chest CT", "Top answer"],
         rows, "scriptsize"))
@@ -306,7 +315,7 @@ def write_tables(results, out, splits, extensions=None):
         "classifiers fill only the diagnosis; BrainGemma3D's prompt names FLAIR.",
         "tab:other", "@{}lrrrrrrrr@{}",
         ["Model", "Sens.", "Spec.", "Modality", "Plane", "Seq.\\ IXI", "Seq.\\ MOLAB", "Seq.\\ MS", "Seq.\\ FLAIR"],
-        descriptive_rows(other_row), "scriptsize", colsep="4pt"))
+        grouped(other_row), "scriptsize", colsep="4pt"))
 
     baselines = {}
 
@@ -326,7 +335,7 @@ def write_tables(results, out, splits, extensions=None):
                        ["Model", "Origin acc.", "Origin M-F1", "Subtype acc.", "Subtype M-F1"], rows))
 
     tests, ps = {}, []
-    for key in MODELS_SLICES:
+    for key in MODELS_SLICES_OWN:
         full, qna = run(key), run(f"{key}-qna")
         if complete(full) and complete(qna):
             diff, p = compare(qna, full)
@@ -347,7 +356,7 @@ def write_tables(results, out, splits, extensions=None):
             cells.append(f"{num(base and base['accuracy'])} $\\rightarrow$ {num(prior and prior['accuracy'])}")
         return cells
 
-    rows = grouped(strategies_row, (MODELS_SLICES,))
+    rows = grouped(strategies_row, (MODELS_SLICES_OWN,))
     rows += [None, ["Majority class", "--", "--", "--", "--", num(baselines.get("primary_origin")),
                     num(baselines.get("ms_type"))]]
     save("strategies", latex(
@@ -366,7 +375,7 @@ def write_tables(results, out, splits, extensions=None):
         d, rows_brain = diagnosis(r), [x for dataset in BRAIN for x in r[dataset]]
         kinds = collections.Counter(outcome(x.pred, x.error) for x in rows_brain)
         stable = num(position_agreement(results, key)) if key in QNA_NATIVE else "--"
-        blank = extensions[key].blank if key in extensions else blank_answers(results, key)
+        blank = blank_answers(results, key)
         return [shown, num(d["accuracy"]), num(d["macro_f1"]), num(d["weighted_f1"]),
                 num(kinds["unparseable"] / len(rows_brain)), num(kinds["abstained"] / len(rows_brain)), stable,
                 blank or TBD]
@@ -375,10 +384,10 @@ def write_tables(results, out, splits, extensions=None):
         "Further diagnosis metrics and failure modes on the brain datasets (\\%): accuracy, macro-F1 and weighted F1 "
         "of the diagnosis; unparseable output and parsed answers without a diagnosis; the share of Q\\&A answers that "
         "survive reversing the options; and the diagnosis given to a blank volume (IXI / MOLAB / MS; N normal, "
-        "T tumor, MS multiple sclerosis, S stroke, O other, -- none). " + DAGGER_NOTE,
+        "T tumor, MS multiple sclerosis, S stroke, O other, -- none). " + DAGGER_NOTE + " " + COLLEAGUE_NOTE,
         "tab:metrics", "@{}lrrrrrrc@{}",
         ["Model", "Acc.", "M-F1", "W-F1", "Unparseable", "Abstained", "Order-stable", "Blank"],
-        descriptive_rows(metrics_row), "scriptsize"))
+        grouped(metrics_row), "scriptsize"))
 
 
 def pairwise(run):
@@ -405,7 +414,7 @@ DIVERGING = ("#1757ac", "#efefef", "#ec4647")
 SEQUENTIAL = ("#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e")
 
 
-def figure_rows(results, splits, extensions=None):
+def figure_rows(results, splits):
     """(group name, [(key, label, run)]) for the complete runs, each group sorted by balanced accuracy."""
     groups = []
     for title, family, group in zip(GROUP_NAMES, ("3d", "slices", "reference"),
@@ -413,15 +422,13 @@ def figure_rows(results, splits, extensions=None):
         runs = [(key, shown + ("\u2020" if key in NOT_VALIDATED else ""),
                  load_run(results, key, splits))
                 for key, shown in group.items()]
-        runs.extend((key, f"{ext.label} (extension)", ext.run)
-                    for key, ext in (extensions or {}).items() if ext.family == family)
         runs = sorted((x for x in runs if complete(x[2])), key=lambda x: -diagnosis(x[2])["bal_acc"])
         if runs:
             groups.append((title, runs))
     return groups
 
 
-def write_figures(results, out, splits, extensions=None):
+def write_figures(results, out, splits):
     """Figure 1, balanced_accuracy.pdf: every model with its 95% interval against the two baselines.
     Figure 3, answers.pdf: what each model answers on each brain dataset, as a heatmap of shares.
     pairs.pdf: the pairwise tests of the protocol as a heatmap (appendix)."""
@@ -432,7 +439,7 @@ def write_figures(results, out, splits, extensions=None):
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    groups = figure_rows(results, splits, extensions)
+    groups = figure_rows(results, splits)
     plt.rcParams.update({"font.size": 8, "axes.edgecolor": MUTED, "axes.labelcolor": INK, "xtick.color": MUTED,
                          "ytick.color": INK, "pdf.fonttype": 42})
     labels, y, ticks, headers, pos = [], [], [], [], 0.0

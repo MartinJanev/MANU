@@ -29,8 +29,5 @@ metadata. Scan hashes were not checked against the original staging copy.
 The secondary MOLAB origin metadata was reconstructed from the official
 clinical table.
 
-[Generate combined tables and figures](PILOT_RESULTS.md#matched-second-round)
-to see the three extensions alongside the original models. They contribute to
-the main, descriptive and failure-mode tables and the brain accuracy and
-answer figures. The fine-grained fields, prompting comparisons and original
-pairwise tests retain their original rosters. Earlier pilots are separate.
+`python3 -I evaluation/stats.py` scores these runs together with the original models
+(see [PILOT_RESULTS](PILOT_RESULTS.md#matched-second-round)). Earlier pilots are separate.

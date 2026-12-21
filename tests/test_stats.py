@@ -211,3 +211,19 @@ def test_prima_is_scored_and_compared_like_every_model(tmp_path):
     assert "Prima (reference) &" in (out / "results_main.tex").read_text()  # no marker
     names, by_pair = stats.pairwise(lambda name: stats.load_run(results, name, SPLITS))
     assert "prima" in names and ("hlip", "prima") in by_pair
+
+
+def test_colleague_runs_are_paper_models_and_nv_is_pending(tmp_path):
+    results, out = tmp_path / "results", tmp_path / "tables"
+    for name in ("medgemma-1.5-4b", "hlip"):
+        write(results, name, perfect)
+    write(results / stats.COLLEAGUE, "hulu-med-7b", always_normal)  # found under results/colleague results/results
+    write(results / stats.COLLEAGUE, "hulu-med-7b-flair", always_normal, datasets=("ms",))
+    stats.write_tables(results, out, SPLITS)
+    main = (out / "results_main.tex").read_text().splitlines()
+    (hulu,) = [line for line in main if line.startswith("Hulu-Med7B")]
+    assert "\\TBD" not in hulu and "ext." not in hulu
+    (nv,) = [line for line in main if line.startswith("NV-Reason-CT")]
+    assert "\\TBD" in nv
+    names, by_pair = stats.pairwise(lambda name: stats.load_run(results, name, SPLITS))
+    assert "hulu-med-7b" in names and "nv-reason-ct" not in names and ("medgemma-1.5-4b", "hulu-med-7b") in by_pair
