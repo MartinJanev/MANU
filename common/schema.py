@@ -146,7 +146,7 @@ def normalize_values(dataset, raw):
     return values
 
 
-def build_record(model, dataset, mode, row_index, image_path, metadata, values, error):
+def build_record(model, dataset, mode, row_index, image_path, metadata, values, error, latency_ms=None):
     values = dict(values)
     if dataset == "molab":  # only MOLAB records keep scan_name
         values["scan_name"] = image_path
@@ -154,7 +154,7 @@ def build_record(model, dataset, mode, row_index, image_path, metadata, values, 
         "timestamp": datetime.datetime.now().isoformat(),
         "experiment_id": f"{model}_{DATASETS[dataset]['experiment']}",
         "api_response": {"id": "", "model": model, "prompt_tokens": 0,
-                         "completion_tokens": 0, "total_tokens": 0},
+                         "completion_tokens": 0, "total_tokens": 0, "latency_ms": latency_ms},
         "input": {"image_path": image_path, "model_requested": model,
                   "system_prompt_type": f"{mode}_v1", "metadata": metadata},
         "output": {"error": error,

@@ -108,7 +108,8 @@ def reparse(results, model, split, values_only=False):
             path, i = records[image_path]
             old = files[path][i]
             new = build_record(model, dataset, mode, old["processing"]["row_index"], image_path,
-                               old["input"]["metadata"], values, error)
+                               old["input"]["metadata"], values, error,
+                               latency_ms=old["api_response"].get("latency_ms"))
             new["timestamp"] = old["timestamp"]
             changed += new["output"] != old["output"]
             files[path][i] = new

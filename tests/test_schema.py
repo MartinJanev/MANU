@@ -23,7 +23,8 @@ def test_record_matches_reference_structure(ds, tag):
     ref = first_success_row(REPO / f"reference/radfm_{tag}_processed.jsonl")
     rec = build_record("lingshu-7b", ds, "full_json", 0, "x.nii.gz", ref["input"]["metadata"],
                        normalize_values(ds, {}), None)
-    assert key_paths(rec) == key_paths(ref)
+    # latency_ms: ours only (evaluation/evaluate_detailed.py reads it), the March files have none
+    assert key_paths(rec) - {"api_response.latency_ms"} == key_paths(ref)
 
 
 def test_experiment_and_mode():

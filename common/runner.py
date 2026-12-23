@@ -239,7 +239,8 @@ def _predict(adapter, name, scan, volumes_fn, row_index, image_path, metadata):
         details = e.details
     except Exception as e:  # one bad scan or an OOM must not kill the job
         error = repr(e)
-    seconds = round(time.time() - start, 1)
+    elapsed = time.time() - start
+    seconds = round(elapsed, 1)
     if measured:
         try:
             peak_vram_gb = round(cuda.max_memory_allocated() / 2**30, 1)
@@ -247,7 +248,8 @@ def _predict(adapter, name, scan, volumes_fn, row_index, image_path, metadata):
             pass
     if error and cuda is not None:
         cuda.empty_cache()
-    record = build_record(name, scan.dataset, adapter.mode, row_index, image_path, metadata, values, error)
+    record = build_record(name, scan.dataset, adapter.mode, row_index, image_path, metadata, values, error,
+                          latency_ms=round(elapsed * 1000))
     detail = {"image_path": image_path, "patient": scan.patient, "files": list(scan.files),
               "seconds": seconds, "peak_vram_gb": peak_vram_gb,
               "details": {"raw_values": raw, **(details if isinstance(details, dict) else {"adapter_details": details})},

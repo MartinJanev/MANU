@@ -93,7 +93,8 @@ def test_dev_run_writes_one_record_per_scan(tmp):
     assert molab[0]["output"]["parsed_response"]["modality"] == "MRI"
     ref = rows(REPO / "reference" / "radfm_brain_metastases_processed.jsonl")
     ok_ref = [r for r in ref if r["output"]["status"] != "error"][0]
-    assert key_paths(molab[0]) == key_paths(ok_ref)
+    assert key_paths(molab[0]) - {"api_response.latency_ms"} == key_paths(ok_ref)  # latency_ms: ours only
+    assert isinstance(molab[0]["api_response"]["latency_ms"], int)
     assert len(rows(out / "fake_ms_details.jsonl")) == 1
 
 

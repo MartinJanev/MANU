@@ -8,3 +8,7 @@ cd "$(dirname "$0")/.."
 mkdir -p results
 rsync -avu ${RSYNC_DRY:+-n} --exclude /archive/ \
     "${CLUSTER:-martin.janev@10.10.65.6}:${REMOTE:-/home/hpc/users/martin.janev/manu}/results/" results/
+
+# every run of the paper split in one file, the input of evaluation/evaluate_detailed.py
+# the fetch itself succeeded: a failure here only warns
+python3 -I tools/combine_results.py --split paper || echo "combine_results.py failed: results/all_paper.jsonl not updated" >&2

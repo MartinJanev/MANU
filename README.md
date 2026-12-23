@@ -23,9 +23,10 @@ the runs in [`evaluation/PROTOCOL.md`](evaluation/PROTOCOL.md), and `evaluation/
 
 Seven additional checkpoints are available in the separate
 [cross-modality development extension](extensions/cross_modality/README.md).
-The [matched report](extensions/cross_modality/MATCHED_RESULTS.md) covers ClinFusion-8B, Hulu-Med7B
-and Photon-S1 separately from the frozen results below. RadSight-4B, SGMRI-Qwen8B and NV-Reason-CT
-are pending validation and excluded from scores and rankings.
+The colleagues' runs (ClinFusion-8B, Hulu-Med7B, Photon-S1, RadSight-4B, SGMRI-Qwen8B) are in
+`results/colleague results/results/` and are scored by `evaluation/stats.py` like every other model, pairwise tests
+included. NV-Reason-CT failed its dev check and is listed as TBD until its rerun
+([matched report](extensions/cross_modality/MATCHED_RESULTS.md)).
 
 How to read it:
 - **bal.acc** (balanced accuracy) across IXI, MOLAB and MS T1, with its 95% interval. Guessing gives 33.3%.
@@ -119,7 +120,15 @@ one at a time); `DRY_RUN=1` in front prints the commands without submitting. By 
 
 ```
 uv run -q --no-project --python 3.11 --with numpy,nibabel,scipy,pillow python -I evaluation/evaluate.py --split paper
+python3 -I tools/combine_results.py --split paper   # every run in results/all_paper.jsonl (fetch_results.sh runs it)
+uv run -q --no-project --python 3.11 --with numpy,pandas,scikit-learn,scipy,statsmodels,matplotlib \
+    python -I evaluation/evaluate_detailed.py results/all_paper.jsonl
 ```
+
+`evaluate_detailed.py` is the professor's evaluator (macro-F1, balanced accuracy with CIs, per-class P/R/F1,
+ECE/Brier, latency, confusion matrices). It writes `results/all_paper_eval_all.csv`, one
+`results/all_paper_eval_<dataset>.csv` per dataset and PDFs in `results/confusion_matrix/`. CT-RATE has no
+ground-truth class, so it is in the combined file but not in these CSVs (`evaluate.py` scores it).
 
 ### Reruns and resuming
 
