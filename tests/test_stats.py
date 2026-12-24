@@ -179,6 +179,20 @@ def test_main_table_names_each_models_most_frequent_answer(tmp_path):
     assert rows["Constant answer"].split(" & ")[4] == "33.3"
 
 
+def test_metrics_table_gives_the_median_seconds_of_the_brain_scans(tmp_path):
+    results, out = tmp_path / "results", tmp_path / "tables"
+    for name in ("lingshu-7b", "qwen3-vl-8b"):
+        write(results, name, perfect)
+    times = {"ixi": [("BLANK__ixi", 900.0), ("a", 4.0), ("b", 6.0)], "ms": [("c", 5.0)], "ct_rate": [("d", 700.0)] * 9}
+    for d, rows in times.items():  # neither the blank control nor chest CT may move the median
+        path = results / "lingshu-7b" / "paper" / f"lingshu-7b_{TAG[d]}_details.jsonl"
+        path.write_text("".join(json.dumps({"image_path": i, "seconds": s}) + "\n" for i, s in rows))
+    stats.write_tables(results, out, SPLITS)
+    lines = (out / "results_metrics.tex").read_text().splitlines()
+    (timed,), (untimed,) = ([x for x in lines if x.startswith(m)] for m in ("Lingshu", "Qwen3-VL"))
+    assert timed.endswith("& 5.0 \\\\") and untimed.endswith("& -- \\\\")  # no details file: not recorded
+
+
 def test_strategies_table_puts_base_and_prior_side_by_side(tmp_path):
     results, out = tmp_path / "results", tmp_path / "tables"
     write(results, "lingshu-7b", always_normal)

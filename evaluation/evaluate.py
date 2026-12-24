@@ -263,10 +263,11 @@ def blank_diagnoses(results, model, split):
     return " · ".join(shown)
 
 
-def _median_seconds(directory):
+def _median_seconds(directory, datasets=SPLIT_ORDER):
     if directory is None:
         return None
-    seconds = [r["seconds"] for path in _run_files(directory, "_details.jsonl").values() for r in _read_jsonl(path)
+    seconds = [r["seconds"] for dataset, path in _run_files(directory, "_details.jsonl").items()
+               if dataset in datasets for r in _read_jsonl(path)
                if r.get("seconds") is not None and not str(r.get("image_path", "")).startswith("BLANK__")]
     return statistics.median(seconds) if seconds else None
 

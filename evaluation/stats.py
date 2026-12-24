@@ -22,7 +22,8 @@ if str(MANU) not in sys.path:  # the script runs with -I
     sys.path.insert(0, str(MANU))
 
 from common.datasets import load_splits, patient_id  # noqa: E402
-from evaluation.evaluate import TRUTH_DIAG, _read_jsonl, _run_files, class_metrics, field, norm  # noqa: E402
+from evaluation.evaluate import (TRUTH_DIAG, _median_seconds, _read_jsonl, _run_files, class_metrics,  # noqa: E402
+                                 field, norm)
 
 BRAIN = ("ixi", "molab", "ms")
 SEED, N_RESAMPLES = 0, 10000
@@ -371,23 +372,25 @@ def write_tables(results, out, splits):
     def metrics_row(key, shown):
         r = run(key)
         if not complete(r):
-            return [shown] + [TBD] * 7
+            return [shown] + [TBD] * 8
         d, rows_brain = diagnosis(r), [x for dataset in BRAIN for x in r[dataset]]
         kinds = collections.Counter(outcome(x.pred, x.error) for x in rows_brain)
         stable = num(position_agreement(results, key)) if key in QNA_NATIVE else "--"
         blank = blank_answers(results, key)
+        seconds = _median_seconds(model_dir(results, key) / "paper", BRAIN)
         return [shown, num(d["accuracy"]), num(d["macro_f1"]), num(d["weighted_f1"]),
                 num(kinds["unparseable"] / len(rows_brain)), num(kinds["abstained"] / len(rows_brain)), stable,
-                blank or TBD]
+                blank or TBD, "--" if seconds is None else f"{seconds:.1f}"]
 
     save("metrics", latex(
         "Further diagnosis metrics and failure modes on the brain datasets (\\%): accuracy, macro-F1 and weighted F1 "
         "of the diagnosis; unparseable output and parsed answers without a diagnosis; the share of Q\\&A answers that "
         "survive reversing the options; and the diagnosis given to a blank volume (IXI / MOLAB / MS; N normal, "
-        "T tumor, MS multiple sclerosis, S stroke, O other, -- none). " + DAGGER_NOTE + " " + COLLEAGUE_NOTE,
-        "tab:metrics", "@{}lrrrrrrc@{}",
-        ["Model", "Acc.", "M-F1", "W-F1", "Unparseable", "Abstained", "Order-stable", "Blank"],
-        grouped(metrics_row), "scriptsize"))
+        "T tumor, MS multiple sclerosis, S stroke, O other, -- none). Time: median seconds per scan on shared cluster "
+        "nodes, so approximate; -- not recorded. " + DAGGER_NOTE + " " + COLLEAGUE_NOTE,
+        "tab:metrics", "@{}lrrrrrrcr@{}",
+        ["Model", "Acc.", "M-F1", "W-F1", "Unparseable", "Abstained", "Order-stable", "Blank", "Time (s)"],
+        grouped(metrics_row), "scriptsize", colsep="3.5pt"))
 
 
 def pairwise(run):
