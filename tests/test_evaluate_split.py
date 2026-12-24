@@ -151,6 +151,29 @@ def test_seconds_and_blank_columns(tmp):
     assert line.endswith("| 100.0% | normal · — · — | 4.0 |")  # blank → diagnosis: IXI control only
 
 
+def test_paper_takes_only_the_paper_runs(tmp):
+    splits = {"paper": {"ixi": ["IXI002"]}}
+    old = [rec("radfm", "ixi", "IXI002-Guys-0828-T1.nii.gz", "normal")]
+    write(tmp / "reference" / "radfm_healthy_processed.jsonl", old)
+    write(tmp / "results" / "old" / "full" / "old_healthy_processed.jsonl", old)
+    write(tmp / "results" / "m" / "paper" / "m_healthy_processed.jsonl", old)
+    assert list(load_split(tmp / "results", tmp / "reference", "paper", splits)) == ["m"]
+
+
+def test_main_paper_uses_its_own_site_baseline(tmp, monkeypatch):
+    results = tmp / "results"
+    write(results / "m" / "paper" / "m_healthy_processed.jsonl",
+          [rec("m", "ixi", "IXI002-Guys-0828-T1.nii.gz", "normal")])
+    (results / "site_baseline.md").write_text("# pilot baseline\n", encoding="utf-8")
+    (results / "site_baseline_paper.md").write_text("# paper baseline\n", encoding="utf-8")
+    (tmp / "splits.json").write_text(json.dumps({"paper": {"ixi": ["IXI002"]}}), encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["evaluate.py", "--split", "paper", "--results", str(results),
+                                     "--reference", str(tmp / "reference"), "--splits", str(tmp / "splits.json")])
+    evaluate.main()
+    text = (results / "report_paper.md").read_text(encoding="utf-8")
+    assert "## paper baseline" in text and "pilot baseline" not in text
+
+
 def test_selftest_still_passes(capsys):
     evaluate.selftest()
     assert "selftest OK" in capsys.readouterr().out

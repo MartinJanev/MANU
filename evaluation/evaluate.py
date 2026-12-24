@@ -6,7 +6,7 @@ Per-split evaluation of every model: results/<model>/<split>/ (new runs) and ref
 Main metric: the diagnosis on IXI+MOLAB+MS as one 3-class task. A model that always gives the same answer has
 balanced accuracy 33.3%, the "no signal from the image" line.
 
-Usage:  python3 -I evaluation/evaluate.py --split dev|eval [--results results] [--reference reference]
+Usage:  python3 -I evaluation/evaluate.py --split dev|eval|paper [--results results] [--reference reference]
                                           [--splits splits.json]   -> results/report_<split>.md
         python3 -I evaluation/evaluate.py --selftest
 (The older all-scans report of the first RadFM runner, eval_summary.md, was removed after 4a2317c.)
@@ -187,7 +187,8 @@ def load_split(results, reference, split, splits):
     """model -> dataset -> [(image_path, parsed_response, metadata)] for one split (datasets ixi, molab, ms, ct_rate).
 
     Sources: results/<m>/<split>/; results/<m>/full/ filtered to the split's patients when the model has no
-    <split> directory (named "<m> (full run)"); reference/ filtered to the split's patients."""
+    <split> directory (named "<m> (full run)"); reference/ filtered to the split's patients.
+    The split paper takes results/<m>/paper/ only, like evaluation/stats.py: the older runs had other prompts/images."""
     results, reference = Path(results), Path(reference)
     runs = collections.defaultdict(dict)
 
@@ -202,10 +203,10 @@ def load_split(results, reference, split, splits):
         if (model_dir / split).is_dir():
             for dataset, path in _run_files(model_dir / split).items():
                 add(model_dir.name, dataset, path, False)
-        elif (model_dir / "full").is_dir():
+        elif split != "paper" and (model_dir / "full").is_dir():
             for dataset, path in _run_files(model_dir / "full").items():
                 add(model_dir.name + FULL_SUFFIX, dataset, path, True)
-    for path in sorted(reference.glob("*_processed.jsonl")) if reference.is_dir() else []:
+    for path in sorted(reference.glob("*_processed.jsonl")) if split != "paper" and reference.is_dir() else []:
         model, dataset = describe(path)
         add(model, dataset, path, True)
     return {m: {d: per[d] for d in SPLIT_ORDER if d in per} for m, per in runs.items()}
@@ -375,8 +376,9 @@ def split_report(runs, results, split):
           "control gives that same answer (high = the model ignores the image). Blank → diagnosis: what the "
           "blank-volume control was diagnosed as; the same label as on every real scan means the image is ignored, "
           "null means the model declined to answer.", ""]
-    site = results / "site_baseline.md"  # tools/site_baseline.py, eval patients
-    if split == "eval" and site.exists():
+    # tools/site_baseline.py, this split's patients (same names as its output_name)
+    site = results / ("site_baseline.md" if split == "eval" else f"site_baseline_{split}.md")
+    if site.exists():
         L += ["#" + site.read_text(encoding="utf-8").strip(), ""]
     shown = {m: per for m, per in scored.items() if per}
     L += ["## Confusion matrices (diagnosis)", ""]
@@ -409,14 +411,14 @@ def main():
     ap.add_argument("--outputs", default=str(MANU / "reference"))
     ap.add_argument("--results", default=str(MANU / "results"))
     ap.add_argument("--selftest", action="store_true")
-    ap.add_argument("--split", choices=("dev", "eval"), help="per-split report of the model runs (required)")
+    ap.add_argument("--split", choices=("dev", "eval", "paper"), help="per-split report of the model runs (required)")
     ap.add_argument("--reference", help="colleagues' files (default: --outputs)")
     ap.add_argument("--splits", default=str(MANU / "splits.json"))
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     if not a.split:
-        ap.error("--split dev|eval is required")
+        ap.error("--split dev|eval|paper is required")
     results = Path(a.results)
     runs = load_split(results, Path(a.reference or a.outputs), a.split, load_splits(a.splits))
     if not runs:
