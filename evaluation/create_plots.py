@@ -1,8 +1,38 @@
+"""MANU: the professor's plotting script, adapted to this study. His plots, styles and colours are kept; his original is
+at `git show d78cda2:evaluation/create_plots.py`. What we changed, each place marked "MANU:":
+- input: our files and datasets; figures are only saved, no window is opened
+- models: only the paper's, with its names and in the order of its tables
+- macro-F1 over the true classes, as in the paper's tables (the model-level one also averages over wrong answers)
+- his "accuracy" is the balanced accuracy, and is labelled so
+- ECE only for models with a confidence for every scan (a missing one is scored as 0)
+- figure 3: the median time per scan instead of the cost, which is 0 for local runs
+- the bar plot of the metrics is saved too
+- tasks: no "Diagnosis Detailed" (our records have no true value for it), and no score for the fields that the reference
+  classifiers do not fill
+- smaller figures for the heatmaps, so that their text is readable on a page
+
+Usage: python3 -I evaluation/create_plots.py      (after evaluate_detailed.py; writes to results/plots/)
+"""
+import os
+import sys
+from pathlib import Path
+
 import pandas as pd
 from io import StringIO
+import matplotlib
+matplotlib.use("Agg")  # MANU: save figures to files only, never open a window
 import matplotlib.pyplot as plt
 import seaborn as sns
 import numpy as np
+
+# MANU: the paper's models and names
+MANU = Path(__file__).resolve().parent.parent
+if str(MANU) not in sys.path:  # the script runs with -I
+    sys.path.insert(0, str(MANU))
+from evaluation.detailed_tex import with_confidence  # noqa: E402
+from evaluation.stats import MODELS, MODELS_REFERENCE, NOT_VALIDATED  # noqa: E402
+SHOWN = {m: name + ("$^\\dagger$" if m in NOT_VALIDATED else "") for m, name in MODELS.items()}
+
 
 def load_sectioned_csv(path):
     # dict to collect DataFrames per section
@@ -53,6 +83,12 @@ def load_sectioned_csv(path):
         if current_name is not None and current_lines:
             sections[current_name] = pd.read_csv(StringIO("\n".join(current_lines)))
 
+    # MANU: only the paper's models, in the order of its tables and with its names
+    for name, table in sections.items():
+        table = table[table["model"].isin(MODELS)]
+        table = table.sort_values("model", key=lambda models: models.map(list(MODELS).index), kind="stable")
+        sections[name] = table.assign(model=table["model"].map(SHOWN)).reset_index(drop=True)
+
     return sections
 
 
@@ -64,7 +100,7 @@ def plot_all(path):
 
 
     model_metrics       = sections["Model-level Metrics"]
-    #overall_diagnosis_name      = sections["Overall per-Model (diagnosis_name)"]
+    overall_diagnosis_name      = sections["Overall per-Model (diagnosis_name)"]  # MANU: was commented out
     #overall_diagnosis_detailed  = sections["Overall per-Model (diagnosis_detailed)"]
     #overall_modality            = sections["Overall per-Model (modality)"]
     #overall_plane               = sections["Overall per-Model (plane)"]
@@ -72,6 +108,15 @@ def plot_all(path):
     #per_diagnosis_detailed  = sections["Per-Subclass Metrics (diagnosis_detailed)"]
     #per_modality            = sections["Per-Modality Metrics (modality)"]
     #per_plane               = sections["Per-Plane Metrics (axial_plane vs plane)"]
+
+    # MANU: macro-F1 over the true classes; the model-level column also averages over wrong-answer classes
+    model_metrics["macro_f1"] = overall_diagnosis_name["f1_macro"]
+    model_metrics["macro_f1_abstention"] = overall_diagnosis_name["f1_macro_abstention"]
+    # MANU: no ECE for a model without a confidence for every scan (a missing one is scored as 0)
+    confident = with_confidence("results/" + path[12:-4] + ".jsonl")
+    model_metrics.loc[~model_metrics["model"].isin([SHOWN[m] for m in confident]), "ece"] = np.nan
+    # MANU: time in seconds, for figure 3
+    model_metrics["median_latency_s"] = model_metrics["median_latency_ms"] / 1000
 
     # -------------------
     # TABLE 1 – Core Performance
@@ -91,9 +136,9 @@ def plot_all(path):
     
     plt.figure(figsize=(10,6))
     sns.scatterplot(data=model_metrics, x="macro_f1", y="accuracy", hue="model", s=150, marker="o", edgecolor="w", palette=color_map)
-    plt.title("Accuracy vs Macro-F1")
+    plt.title("Balanced accuracy vs Macro-F1")  # MANU: was "Accuracy"
     plt.xlabel("Macro-F1",fontsize=12)
-    plt.ylabel("Accuracy",fontsize=12)
+    plt.ylabel("Balanced accuracy",fontsize=12)  # MANU: was "Accuracy"
     plt.grid(True)
 
     # Add legend (model names on the right)
@@ -122,17 +167,18 @@ def plot_all(path):
     # -------------------
     plt.figure(figsize=(10,6))
     sns.scatterplot(data=model_metrics, x="accuracy", y="ece", hue="model", s=150, marker="o", edgecolor="w", palette=color_map)
-    plt.title("ECE vs Accuracy")
-    plt.xlabel("Accuracy", fontsize=12)
+    plt.title("ECE vs Balanced accuracy")  # MANU: was "Accuracy"
+    plt.xlabel("Balanced accuracy", fontsize=12)  # MANU: was "Accuracy"
     plt.ylabel("ECE (lower is better)", fontsize=12)
     
     plt.grid(True)
 
     # Add legend (model names on the right)
+    plotted = table1["model"][model_metrics["ece"].notna()]  # MANU: only the models that have a point
     handles = [plt.Line2D([0], [0], marker='o', color='w', 
                           markerfacecolor=color_map[model], markersize=8)
-                           for model in table1["model"]]
-    labels = [model.split("/")[-1].replace(":", "") for model in table1["model"]]
+                           for model in plotted]
+    labels = [model.split("/")[-1].replace(":", "") for model in plotted]
 
     plt.legend(handles, labels, title="Models", bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=8)
     #plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=7)
@@ -157,26 +203,28 @@ def plot_all(path):
     #table4.to_csv("results/plots/table4_cost.csv", index=False)
 
     # -------------------
-    # FIGURE 3 – Cost vs Accuracy
+    # FIGURE 3 – Time vs Accuracy
+    # MANU: was the cost (avg_cost), which is 0 for local runs
     # -------------------
     plt.figure(figsize=(10,6))
-    sns.scatterplot(data=model_metrics, x="avg_cost", y="accuracy", hue="model", s=150, marker="o", edgecolor="w", palette = color_map)
-    plt.title("Cost vs Accuracy")
-    plt.xlabel("Average Cost (USD)", fontsize=12)
-    plt.ylabel("Accuracy",fontsize=12)
+    sns.scatterplot(data=model_metrics, x="median_latency_s", y="accuracy", hue="model", s=150, marker="o", edgecolor="w", palette = color_map)
+    plt.title("Time per scan vs Balanced accuracy")
+    plt.xlabel("Median time per scan (s)", fontsize=12)
+    plt.ylabel("Balanced accuracy",fontsize=12)
     plt.grid(True)
 
     # Add legend (model names on the right)
+    plotted = table1["model"][model_metrics["median_latency_s"].notna()]  # MANU: only the models that have a point
     handles = [plt.Line2D([0], [0], marker='o', color='w', 
                           markerfacecolor=color_map[model], markersize=8)
-                           for model in table1["model"]]
-    labels = [model.split("/")[-1].replace(":", "") for model in table1["model"]]
+                           for model in plotted]
+    labels = [model.split("/")[-1].replace(":", "") for model in plotted]
 
     plt.legend(handles, labels, title="Models", bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=8)
     
     #plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=7)
     plt.tight_layout()
-    plt.savefig("results/plots/fig3_cost_vs_accuracy_"+path[12:-4]+".png", dpi=300, bbox_inches='tight')
+    plt.savefig("results/plots/fig3_time_vs_accuracy_"+path[12:-4]+".png", dpi=300, bbox_inches='tight')  # MANU: was fig3_cost_vs_accuracy_
     plt.show()
     plt.close()
 
@@ -196,6 +244,9 @@ def plot_all(path):
     sns.set(style="whitegrid")
 
     # Create barplot
+    # MANU: names for the legend, was the column names
+    table5_melted["metric"] = table5_melted["metric"].map({"accuracy": "Balanced accuracy", "macro_f1_abstention": "Macro-F1",
+                                                           "weighted_f1_abstention": "Weighted F1", "ece": "ECE"})
     ax = sns.barplot(data=table5_melted, x="model", y="value", hue="metric")
 
     # Formatting
@@ -204,6 +255,7 @@ def plot_all(path):
     plt.xlabel("Model")
     plt.ylabel("Metric Value")
     plt.tight_layout()
+    plt.savefig("results/plots/metrics_barplot_"+path[12:-4]+".png", dpi=300, bbox_inches="tight")  # MANU: was only shown
     plt.show()
     
     
@@ -238,7 +290,7 @@ def plot_all(path):
     classes = [c for c, keep in zip(classes, keep_col_mask) if keep]
     classes_plot = [c for c, keep in zip(classes_plot, keep_col_mask) if keep]
     
-    plt.figure(figsize=(14, 10))
+    plt.figure(figsize=(len(classes)+2, len(models)*0.3))  # MANU: was (14, 10)
     im = plt.imshow(data_list, aspect='auto', cmap='Blues')
     # Tick labels
     plt.xticks(np.arange(len(classes)), classes_plot, rotation=45, ha="right")
@@ -287,12 +339,15 @@ def plot_heatmaps_zero_few_shot(path):
     df = df.apply(
         lambda col: pd.to_numeric(col.astype(str).str.replace(",", "."), errors="coerce")
     )
+    # MANU: the reference classifiers fill only the diagnosis
+    df.loc[df.index.isin([SHOWN[m] for m in MODELS_REFERENCE]), df.columns != "diagnosis_name"] = np.nan
 
     # ----------------------------
     # 2) IEEE JBHI heatmap column order for the 5 tasks:
     #    Modality → Plane → Specialized sequence → Diagnosis name → Diagnosis detailed
     # ----------------------------
-    col_order = ["diagnosis_name", "diagnosis_detailed", "modality", "specialized_sequence", "plane" ]
+    # MANU: was with "diagnosis_detailed", for which our records have no true value
+    col_order = ["diagnosis_name", "modality", "specialized_sequence", "plane" ]
     data = df[col_order].copy()
 
     pretty_cols = {
@@ -337,7 +392,7 @@ def plot_heatmaps_zero_few_shot(path):
     # 4) Plot (matplotlib only)
     # ----------------------------
     fig_w = max(8.0, 1.2 * vals.shape[1])
-    fig_h = max(3.5, 0.6 * vals.shape[0])
+    fig_h = max(3.0, 0.3 * vals.shape[0])  # MANU: was max(3.5, 0.6 * rows)
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
 
     im = ax.imshow(norm, aspect="auto", interpolation="nearest", cmap="Blues")
@@ -357,7 +412,7 @@ def plot_heatmaps_zero_few_shot(path):
     for i in range(vals.shape[0]):
         for j in range(vals.shape[1]):
             v = vals[i, j]
-            txt = "0.00" if np.isnan(v) else f"{v:.3f}"
+            txt = "–" if np.isnan(v) else f"{v:.3f}"  # MANU: not scored, was "0.00"
             text_color = "white" if norm[i, j] > 0.6 else "black"
             ax.text(j, i, txt, ha="center", va="center", color=text_color, fontsize=9)
 
@@ -381,8 +436,9 @@ def plot_heatmaps_zero_few_shot(path):
     
 
 def plot_datasets(path):
-    datasets = ['images-17','images-44c','figshare', 
-                'stroke', 'sclerosis', 'aisd', 'Br35H']
+    # MANU: our datasets, those that this file has (FLAIR has no Q&A run, IXI no prior run)
+    datasets = ['healthy', 'brain_metastases', 'ms', 'ms_flair']
+    datasets = [dataset for dataset in datasets if os.path.exists('results/'+dataset+'_'+path)]
     
     data_list1 = []
     for dataset in datasets:
@@ -449,8 +505,9 @@ def plot_datasets(path):
         # convert to list of lists
         #data_list2 = np.array(pivot_df.fillna(0.0).values.tolist())
         
-        plt.figure(figsize=(len(classes)+4, len(models)/2))
-        im = plt.imshow(data_list2, aspect='auto', cmap='Blues')
+        plt.figure(figsize=(len(classes)+4, max(3.0, len(models)*0.3)))  # MANU: was len(models)/2 high
+        # MANU: fixed scale, was automatic; each of our datasets has one class, and its lowest value was white on white
+        im = plt.imshow(data_list2, aspect='auto', cmap='Blues', vmin=0, vmax=1)
 
         # Tick labels
         plt.xticks(np.arange(len(classes)), classes_plot, rotation=45, ha="right")
@@ -473,19 +530,17 @@ def plot_datasets(path):
         
     data=np.array([list(row) for row in zip(*data_list1)])
     # ---------- PLOT heatmap all datasets per model ----------
-    plt.figure(figsize=(14, len(models)/2))
+    plt.figure(figsize=(len(datasets)+2, max(3.0, len(models)*0.3)))  # MANU: was (14, len(models)/2)
     im = plt.imshow(data, aspect='auto', cmap='Blues')
     
     
     datasets_plot = ([d[:1].upper() + d[1:] for d in datasets])
     # fix acronyms if needed
-    acronyms_datasets = {
-        "Sclerosis": "MS MRI", 
-        "Aisd": "AISD",
-        'Images-17': "Brain Tumor MRI (17 cls)",
-        'Images-44c': "Brain Tumor MRI (44 cls)",
-        'Figshare':"Brain Tumor", 
-        'Stroke':"Stroke CT"
+    acronyms_datasets = {  # MANU: our datasets
+        "Healthy": "IXI",
+        "Brain_metastases": "MOLAB",
+        "Ms": "MS (T1)",
+        "Ms_flair": "MS (FLAIR)",
         }
     datasets_plot = [acronyms_datasets.get(c, c) for c in datasets_plot]
     models_plot = [model.split("/")[-1].replace(":", "") for model in models]
@@ -512,21 +567,21 @@ def plot_datasets(path):
     
 
 def main():
-    
-    csv_files = ['subset_1_temp_0_20250823_172529.csv',
-                     
-                   'subset_4+5+6_temp_0_20250909_122803.csv',
-                   
-                   'subset_0_25_7_temp_0_20250909_122709.csv',
-                   
-                   'subset_0_25_7_temp_0_20250909_134613_few_shot.csv']
+    # MANU: our files; the zero-shot and few-shot files are ours for the prompting strategies
+    os.chdir(MANU)
+    os.makedirs('results/plots', exist_ok=True)
+
+    csv_files = ['paper.csv',         # every model in its own prompting mode
+
+                 'paper_qna.csv',     # the full-prompt models asked field by field
+
+                 'paper_prior.csv']   # the same models with the diagnosis stated
     
     plot_all('results/all_' + csv_files[0])
     
     plot_heatmaps_zero_few_shot('results/all_' + csv_files[0])
     plot_heatmaps_zero_few_shot('results/all_' + csv_files[1])
-    plot_heatmaps_zero_few_shot('results/all_' + csv_files[2])
-    plot_heatmaps_zero_few_shot('results/all_' + csv_files[3])
+    plot_heatmaps_zero_few_shot('results/all_' + csv_files[2])  # MANU: three files, his had a fourth
     
     for path in csv_files:
         plot_datasets(path)
