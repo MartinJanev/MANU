@@ -120,15 +120,19 @@ one at a time); `DRY_RUN=1` in front prints the commands without submitting. By 
 
 ```
 uv run -q --no-project --python 3.11 --with numpy,nibabel,scipy,pillow python -I evaluation/evaluate.py --split paper
-python3 -I tools/combine_results.py --split paper   # every run in results/all_paper.jsonl (fetch_results.sh runs it)
+python3 -I tools/combine_results.py --split paper   # one file per prompting strategy (fetch_results.sh runs it)
 uv run -q --no-project --python 3.11 --with numpy,pandas,scikit-learn,scipy,statsmodels,matplotlib \
-    python -I evaluation/evaluate_detailed.py results/all_paper.jsonl
+    python -I evaluation/evaluate_detailed.py          # about 6 minutes
+uv run -q --no-project --python 3.11 --with numpy,pandas,matplotlib,seaborn python -I evaluation/create_plots.py
 ```
 
 `evaluate_detailed.py` is the professor's evaluator (macro-F1, balanced accuracy with CIs, per-class P/R/F1,
-ECE/Brier, latency, confusion matrices). It writes `results/all_paper_eval_all.csv`, one
-`results/all_paper_eval_<dataset>.csv` per dataset and PDFs in `results/confusion_matrix/`. CT-RATE has no
-ground-truth class, so it is in the combined file but not in these CSVs (`evaluate.py` scores it).
+ECE/Brier, latency, confusion matrices), and `create_plots.py` draws his plots from its output. Our changes are listed at
+the top of both files and marked `MANU:`. The input is one file per prompting strategy: `results/paper.jsonl` (every model
+in its own prompting mode), `paper_qna.jsonl` and `paper_prior.jsonl`. For each `<file>` the evaluator writes
+`results/all_<file>.csv` (IXI, MOLAB and MS T1 together), `results/<dataset>_<file>.csv` and PDFs in
+`results/confusion_matrix/`; the plots go to `results/plots/`. CT-RATE has no ground-truth class, so it is in the combined
+file but not in these CSVs (`evaluate.py` scores it).
 
 ### Reruns and resuming
 

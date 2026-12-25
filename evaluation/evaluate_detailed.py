@@ -48,6 +48,14 @@ Input JSONL expectations per item (minimal):
     "latency_ms": float|int  # optional
   }
 }
+
+MANU: the professor's script, his metric code unchanged. What we changed, each place marked "MANU:":
+- matplotlib without a window
+- models missing from MODEL_PRICES (local runs) cost $0 instead of raising KeyError
+- the bootstraps have a fixed seed, so a rerun gives the same intervals
+- y_pred of the global metrics uses the unfiltered diagnosis, like its y_true (the lengths differed)
+- main(): our files (tools/combine_results.py) and datasets; "all" is without MS FLAIR (the same patients a second
+  time) and without CT-RATE (no true class)
 """
 import warnings
 
@@ -503,7 +511,7 @@ def balanced_accuracy_score_ci(
     y_pred,
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None
+    random_state: int = 0  # MANU: fixed seed, was None
 ) -> Tuple[float, Tuple[float, float]]:
     """
     Balanced accuracy with bootstrap 95% CI (percentile method).
@@ -580,7 +588,7 @@ def per_label_balanced_accuracy_ci(
     labels: List[str],
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None
+    random_state: int = 0  # MANU: fixed seed, was None
 ) -> List[Tuple[float, Tuple[float, float]]]:
     """
     Per-label balanced accuracy with bootstrap 95% CI.
@@ -643,7 +651,7 @@ def calculate_accuracy_ci(correct: int, total: int, alpha: float = 0.05) -> Tupl
     ci = (max(0, acc - Z * se), min(1, acc + Z * se))
     return acc * 100, (ci[0] * 100, ci[1] * 100)
 
-def f1_score_ci(y_true: List[str], y_pred: List[str], labels: List[str], average='macro', n_bootstraps=100, alpha: float = 0.05, random_state=None, zero_division=0) -> Tuple[float, Tuple[float, float]]:
+def f1_score_ci(y_true: List[str], y_pred: List[str], labels: List[str], average='macro', n_bootstraps=100, alpha: float = 0.05, random_state=0, zero_division=0) -> Tuple[float, Tuple[float, float]]:  # MANU: fixed seed, was None
     """Return F1 score and 95% CI using bootstrap resampling."""
     rng = np.random.RandomState(random_state)
     f1 = f1_score(y_true=y_true, y_pred=y_pred, labels=labels, average=average, zero_division=zero_division)
@@ -669,7 +677,7 @@ def per_label_f1_score_ci(
     average: str = 'macro',          # kept for API symmetry; not used internally
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None,
+    random_state: int = 0,  # MANU: fixed seed, was None
     zero_division: int = 0
 ) -> List[Tuple[float, Tuple[float, float]]]:
     """
@@ -743,7 +751,7 @@ def precision_score_ci(
     zero_division: int = 0,
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None
+    random_state: int = 0  # MANU: fixed seed, was None
 ) -> Tuple[float, Tuple[float, float]]:
     """
     Precision score with bootstrap 95% CI (percentile method).
@@ -799,7 +807,7 @@ def recall_score_ci(
     zero_division: int = 0,
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None
+    random_state: int = 0  # MANU: fixed seed, was None
 ) -> Tuple[float, Tuple[float, float]]:
     """
     Recall score with bootstrap 95% CI (percentile method).
@@ -853,7 +861,7 @@ def per_label_precision_score_ci(
     average: str = 'macro',          # kept for API symmetry; not used internally
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None,
+    random_state: int = 0,  # MANU: fixed seed, was None
     zero_division: int = 0
 ) -> List[Tuple[float, Tuple[float, float]]]:
     """
@@ -922,7 +930,7 @@ def per_label_recall_score_ci(
     average: str = 'macro',          # kept for API symmetry; not used internally
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None,
+    random_state: int = 0,  # MANU: fixed seed, was None
     zero_division: int = 0
 ) -> List[Tuple[float, Tuple[float, float]]]:
     """
@@ -1166,7 +1174,7 @@ def f1_with_abstention_ci(
     zero_division = 0,
     n_bootstraps=100, 
     alpha: float = 0.05, 
-    random_state=None
+    random_state=0  # MANU: fixed seed, was None
     ) -> Tuple[float, Tuple[float, float]]:
 
     """
@@ -1233,7 +1241,7 @@ def precision_with_abstention_ci(
     zero_division = 0,
     n_bootstraps=100, 
     alpha: float = 0.05, 
-    random_state=None
+    random_state=0  # MANU: fixed seed, was None
     ) -> Tuple[float, Tuple[float, float]]:
 
     """
@@ -1300,7 +1308,7 @@ def recall_with_abstention_ci(
     zero_division = 0,
     n_bootstraps=100, 
     alpha: float = 0.05, 
-    random_state=None
+    random_state=0  # MANU: fixed seed, was None
     ) -> Tuple[float, Tuple[float, float]]:
 
     """
@@ -1366,7 +1374,7 @@ def per_label_f1_with_abstention_ci(
     abstain_label: str = "undetermined",
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None,
+    random_state: int = 0,  # MANU: fixed seed, was None
     zero_division: int = 0
 ) -> List[Tuple[float, Tuple[float, float]]]:
     """
@@ -1468,7 +1476,7 @@ def per_label_precision_with_abstention_ci(
     abstain_label: str = "undetermined",
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None,
+    random_state: int = 0,  # MANU: fixed seed, was None
     zero_division: int = 0
 ) -> List[Tuple[float, Tuple[float, float]]]:
     """
@@ -1570,7 +1578,7 @@ def per_label_recall_with_abstention_ci(
     abstain_label: str = "undetermined",
     n_bootstraps: int = 100,
     alpha: float = 0.05,
-    random_state: int = None,
+    random_state: int = 0,  # MANU: fixed seed, was None
     zero_division: int = 0
 ) -> List[Tuple[float, Tuple[float, float]]]:
     """
@@ -3820,47 +3828,39 @@ def write_csv(results: Dict[str, Any], out_path: str) -> None:
 # CLI
 # ----------------------------
 def main():
-    """MANU: evaluate the combined file of tools/combine_results.py (every model and dataset of one split).
+    # MANU: his loop with our files and datasets. evaluate() saves its confusion matrices in results/confusion_matrix/.
+    os.chdir(Path(__file__).resolve().parent.parent)
+    Path('results/confusion_matrix').mkdir(parents=True, exist_ok=True)
 
-    Writes, relative to the repo root (evaluate() saves its confusion matrices under results/confusion_matrix/):
-      results/<stem>_eval_all.csv        every dataset together
-      results/<stem>_eval_<dataset>.csv  one per dataset (healthy, brain_metastases, ms)
-    where <stem> is the input's name, e.g. all_paper.
-    Records without a ground-truth class (CT-RATE, the chest-CT control) are left out: evaluate() has no class
-    metrics for them (a dataset of only such records crashes) and would score them against "undetermined".
-    evaluation/evaluate.py scores CT-RATE against its labels instead.
-    """
-    repo = Path(__file__).resolve().parent.parent
-    ap = argparse.ArgumentParser(description="HELM-style evaluation of the combined MANU results")
-    ap.add_argument("jsonl", nargs="?", default="results/all_paper.jsonl",
-                    help="output of tools/combine_results.py (default: results/all_paper.jsonl)")
-    a = ap.parse_args()
-    jsonl_file_name = str(Path(a.jsonl).resolve())
-    stem = Path(jsonl_file_name).stem
-    os.chdir(repo)  # evaluate() and write_csv() write to results/... relative paths
-    Path("results/confusion_matrix").mkdir(parents=True, exist_ok=True)
+    jsonl_files = ['paper',         # every model in its own prompting mode
+                   'paper_qna',     # the full-prompt models asked field by field
+                   'paper_prior',   # the same models with the diagnosis stated
+                  ]
+    datasets = ['healthy', 'brain_metastases', 'ms', 'ms_flair']
 
-    def has_class(item):
-        return item.get("input", {}).get("metadata", {}).get("class") not in (None, "", "null", "nan")
+    for jsonl_file in jsonl_files:
+        jsonl_file_name = 'results/' + jsonl_file + '.jsonl'
 
-    every = load_jsonl(jsonl_file_name)
-    data = [item for item in every if has_class(item)]
-    print(f"Loaded {len(every)} samples from {jsonl_file_name}; {len(every) - len(data)} without a ground-truth "
-          f"class left out")
-    results = evaluate(data, f"results/{stem}_eval_all")
-    write_csv(results, f"results/{stem}_eval_all.csv")
+        # MANU: without MS FLAIR (the same patients a second time) and CT-RATE (no true class)
+        data = [item for dataset in datasets if dataset != 'ms_flair' for item in load_jsonl(jsonl_file_name, dataset)]
+        print(f"Loaded {len(data)} samples from {jsonl_file}")
 
-    # Pairwise comparisons mcnemar test results
-    #results1 = evaluate_models(data)
-    #acc_matrix = summarize_pairwise_matrix(results1, metric="accuracy", save_path = "acc.csv")
-    #f1_matrix = summarize_pairwise_matrix(results1, metric="macro-f1", save_path = "f1.csv")
+        # Evaluate predictions and save results
+        results = evaluate(data, 'results/all_' + jsonl_file)
+        write_csv(results, 'results/all_' + jsonl_file + '.csv')
 
-    datasets = sorted({item.get("input", {}).get("metadata", {}).get("dataset") for item in data} - {None})
-    for dataset in datasets:
-        data_dataset = [item for item in load_jsonl(jsonl_file_name, dataset) if has_class(item)]
-        print(f"Loaded {len(data_dataset)} samples of {dataset}")
-        results_dataset = evaluate(data_dataset, f"results/{stem}_eval_{dataset}", dataset)
-        write_csv(results_dataset, f"results/{stem}_eval_{dataset}.csv")
+        # Pairwise comparisons mcnemar test results
+        #results1 = evaluate_models(data)
+        #acc_matrix = summarize_pairwise_matrix(results1, metric="accuracy", save_path = "acc.csv")
+        #f1_matrix = summarize_pairwise_matrix(results1, metric="macro-f1", save_path = "f1.csv")
+
+        # Evaluate predictions and save results per dataset
+        for dataset in datasets:
+            data_dataset = load_jsonl(jsonl_file_name, dataset)
+            print(f"Loaded {len(data_dataset)} samples of {dataset} from {jsonl_file}")
+            if data_dataset:  # MANU: FLAIR has no Q&A run, IXI no prior run
+                results_dataset = evaluate(data_dataset, 'results/' + dataset + '_' + jsonl_file, dataset)
+                write_csv(results_dataset, 'results/' + dataset + '_' + jsonl_file + '.csv')
 
 
 if __name__ == "__main__":
